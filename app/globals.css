@@ -19,8 +19,35 @@
   --color-warning: var(--warning);
   --color-danger: var(--danger);
 
+  /* Internal App Fonts */
   --font-sans: var(--font-plus-jakarta), system-ui, sans-serif;
   --font-serif: var(--font-lora), Georgia, serif;
+
+  /* Landing Page Editorial Library Fonts */
+  --font-land-display: var(--font-fraunces), Georgia, serif;
+  --font-land-body: var(--font-figtree), system-ui, sans-serif;
+  --font-land-index: var(--font-courier-prime), monospace;
+
+  /* Landing Page "Joyful Sunlit Bookshop" Palette */
+  --color-lib-ink: #171B2C;
+  --color-lib-ink-soft: #222842;
+  --color-lib-paper: #FFFDF7;
+  --color-lib-sky: #EEF1FF;
+  --color-lib-page: #FFFFFF;
+  --color-lib-stone: #F3ECE0;
+  --color-lib-line: #E6DEC9;
+  --color-lib-line-dark: rgba(255, 253, 247, 0.2);
+  --color-lib-muted: #59574F;
+  --color-lib-subtle: #9E998E;
+  --color-lib-cobalt: #3730A3;
+  --color-lib-cobalt-bright: #4338CA;
+  --color-lib-cobalt-soft: #E5E9FF;
+  --color-lib-vermilion: #E05A2B;
+  --color-lib-vermilion-soft: #FDEAE2;
+  --color-lib-gold: #F2A918;
+  --color-lib-gold-soft: #FEF4D6;
+  --color-lib-sage: #15803D;
+  --color-lib-sage-soft: #E4F6EA;
 }
 
 @utility bg-grid-pattern {
@@ -31,7 +58,6 @@
 
 @layer base {
   :root {
-    /* Soft Modern SaaS — Light */
     --background: #F8FAFC;
     --foreground: #0F172A;
     --surface: #FFFFFF;
@@ -50,7 +76,6 @@
   }
 
   .dark {
-    /* Soft Modern SaaS — Dark */
     --background: #0B0F19;
     --foreground: #F8FAFC;
     --surface: #131A2B;
@@ -70,6 +95,10 @@
 }
 
 /* ── Base ───────────────────────────────────────────────────────── */
+html {
+  overflow-x: clip;
+}
+
 body {
   background-color: var(--background);
   color: var(--foreground);
@@ -83,13 +112,280 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
-/* ── Custom scrollbar ────────────────────────────────────────────── */
 ::-webkit-scrollbar { width: 6px; height: 6px; }
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 4px; }
 
-/* ── Selection ───────────────────────────────────────────────────── */
 ::selection {
   background-color: var(--primary);
   color: #fff;
+}
+
+/* ==================================================================
+   LEXORA LANDING — JOYFUL SUNLIT BOOKSHOP SCROLLYTELLING
+   Zero framer-motion • Zero mechanical grids • Gigantic balanced scale
+   ================================================================== */
+
+/* Act 1: Gigantic Sunlit Hero + Oversized 3D Opening Book + Sky Sheet */
+@property --op-line1-x { syntax: '<length-percentage>'; inherits: true; initial-value: 0vw; }
+@property --op-line2-x { syntax: '<length-percentage>'; inherits: true; initial-value: 0vw; }
+@property --op-type-o { syntax: '<number>'; inherits: true; initial-value: 1; }
+@property --op-brush-off { syntax: '<number>'; inherits: true; initial-value: 0; }
+@property --op-book-rot { syntax: '<angle>'; inherits: true; initial-value: -6deg; }
+@property --op-book-sc { syntax: '<number>'; inherits: true; initial-value: 1; }
+@property --op-cover-ry { syntax: '<angle>'; inherits: true; initial-value: 0deg; }
+@property --op-side-spread { syntax: '<number>'; inherits: true; initial-value: 0; }
+@property --op-hud-o { syntax: '<number>'; inherits: true; initial-value: 1; }
+@property --op-sheet-y { syntax: '<percentage>'; inherits: true; initial-value: 102%; }
+@property --op-sheet-rad { syntax: '<length>'; inherits: true; initial-value: 44px; }
+
+/* Act 2: Gigantic Reading Manifesto + Organic Brush Strokes + Genre Drum */
+@property --man-w0 { syntax: '<number>'; inherits: true; initial-value: 1; }
+@property --man-w1 { syntax: '<number>'; inherits: true; initial-value: 0.24; }
+@property --man-w2 { syntax: '<number>'; inherits: true; initial-value: 0.24; }
+@property --man-w3 { syntax: '<number>'; inherits: true; initial-value: 0.24; }
+@property --man-w4 { syntax: '<number>'; inherits: true; initial-value: 0.24; }
+@property --man-u1 { syntax: '<number>'; inherits: true; initial-value: 1; }
+@property --man-u2 { syntax: '<number>'; inherits: true; initial-value: 1; }
+@property --man-drum-o { syntax: '<number>'; inherits: true; initial-value: 0; }
+@property --man-drum-y { syntax: '<length>'; inherits: true; initial-value: 20px; }
+
+/* Act 3: WEFLASH-Scale Horizontal Panoramic Shelf + Stepped Cobalt Curtain */
+@property --shelf-pan { syntax: '<number>'; inherits: true; initial-value: 0; }
+@property --shelf-bar { syntax: '<percentage>'; inherits: true; initial-value: 0%; }
+@property --shelf-curtain-x { syntax: '<percentage>'; inherits: true; initial-value: 106%; }
+
+/* Act 4: Joyful Cobalt Member Phone + Morphing Artifact Card */
+@property --ph-enter-o { syntax: '<number>'; inherits: true; initial-value: 0; }
+@property --ph-enter-y { syntax: '<length>'; inherits: true; initial-value: 24px; }
+@property --ph-tilt { syntax: '<angle>'; inherits: true; initial-value: 6deg; }
+@property --ph-screen-y { syntax: '<percentage>'; inherits: true; initial-value: 0%; }
+@property --ph-bar { syntax: '<percentage>'; inherits: true; initial-value: 0%; }
+
+/* Runways */
+.runway-opening { min-height: 300svh; }
+.runway-manifesto { min-height: 290svh; }
+.runway-shelf { min-height: 400svh; }
+.runway-phone { min-height: 360svh; }
+
+/* Scoped Landing Typography — Bold, Joyful, Balanced Gigantic Scale */
+.landing-root {
+  font-family: var(--font-land-body);
+}
+
+.lib-display-giant {
+  font-family: var(--font-land-display);
+  font-size: clamp(3.1rem, min(9.8vw, 12.6svh), 8.8rem);
+  line-height: 0.89;
+  letter-spacing: -0.038em;
+  font-weight: 800;
+  font-variation-settings: "SOFT" 80, "opsz" 144;
+}
+
+.lib-display-sheet {
+  font-family: var(--font-land-display);
+  font-size: clamp(2.5rem, min(7.2vw, 9.6svh), 6.2rem);
+  line-height: 0.94;
+  letter-spacing: -0.035em;
+  font-weight: 800;
+  font-variation-settings: "SOFT" 75, "opsz" 144;
+}
+
+.lib-display-act {
+  font-family: var(--font-land-display);
+  font-size: clamp(2.05rem, min(4.6vw, 6.2svh), 4rem);
+  line-height: 1.02;
+  letter-spacing: -0.03em;
+  font-weight: 800;
+  font-variation-settings: "SOFT" 65, "opsz" 72;
+}
+
+.lib-manifesto-giant {
+  font-family: var(--font-land-display);
+  font-size: clamp(1.65rem, min(4.2vw, 5.4svh), 3.75rem);
+  line-height: 1.18;
+  letter-spacing: -0.028em;
+  font-weight: 700;
+  font-variation-settings: "SOFT" 60, "opsz" 72;
+}
+
+.lib-masthead {
+  font-family: var(--font-land-display);
+  font-size: clamp(3.8rem, 18.5vw, 16rem);
+  line-height: 0.82;
+  letter-spacing: -0.048em;
+  font-weight: 800;
+  font-variation-settings: "SOFT" 85, "opsz" 144;
+}
+
+.lib-index-label {
+  font-family: var(--font-land-index);
+  letter-spacing: 0.04em;
+  font-variant-numeric: tabular-nums;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Act 1: Oversized 3D Opening Book Stage ─────────────────────── */
+.opening-book-scene {
+  perspective: 1500px;
+}
+
+.opening-book-assembly {
+  position: relative;
+  width: clamp(168px, min(25vw, 35svh), 268px);
+  aspect-ratio: 2 / 3;
+  transform-style: preserve-3d;
+  transform: rotateZ(var(--op-book-rot, -6deg)) scale(var(--op-book-sc, 1));
+  will-change: transform;
+}
+
+.opening-companion-left {
+  width: clamp(118px, min(16vw, 25svh), 182px);
+  aspect-ratio: 2 / 3;
+  transform: translate3d(
+      calc(-38% - var(--op-side-spread, 0) * 28%),
+      calc(8% + var(--op-side-spread, 0) * 6%),
+      0
+    )
+    rotateZ(calc(-15deg - var(--op-side-spread, 0) * 7deg));
+  will-change: transform;
+}
+
+.opening-companion-right {
+  width: clamp(118px, min(16vw, 25svh), 182px);
+  aspect-ratio: 2 / 3;
+  transform: translate3d(
+      calc(38% + var(--op-side-spread, 0) * 28%),
+      calc(10% + var(--op-side-spread, 0) * 6%),
+      0
+    )
+    rotateZ(calc(14deg + var(--op-side-spread, 0) * 7deg));
+  will-change: transform;
+}
+
+.opening-book-pages {
+  position: absolute;
+  inset: 0;
+  border-radius: 5px 16px 16px 5px;
+  background: linear-gradient(90deg, #e5dac6 0%, #fffdf7 10%, #ffffff 94%, #e5dac6 100%);
+  box-shadow:
+    inset 7px 0 14px rgba(23, 27, 44, 0.14),
+    0 28px 54px rgba(23, 27, 44, 0.24);
+}
+
+.opening-book-cover {
+  position: absolute;
+  inset: 0;
+  transform-origin: left center;
+  transform-style: preserve-3d;
+  transform: rotateY(var(--op-cover-ry, 0deg));
+  border-radius: 5px 16px 16px 5px;
+  will-change: transform;
+}
+
+.opening-book-cover-front {
+  position: absolute;
+  inset: 0;
+  backface-visibility: hidden;
+  border-radius: 5px 16px 16px 5px;
+  overflow: hidden;
+}
+
+.opening-book-cover-back {
+  position: absolute;
+  inset: 0;
+  backface-visibility: hidden;
+  transform: rotateY(180deg);
+  border-radius: 16px 5px 5px 16px;
+  background: #3730a3;
+}
+
+.opening-sheet-takeover {
+  transform: translate3d(0, var(--op-sheet-y, 102%), 0);
+  border-top-left-radius: var(--op-sheet-rad, 44px);
+  border-top-right-radius: var(--op-sheet-rad, 44px);
+  will-change: transform, border-radius;
+}
+
+.book-cover-frame {
+  aspect-ratio: 2 / 3;
+}
+
+.book-spine-sheen {
+  background: linear-gradient(
+    90deg,
+    rgba(0, 0, 0, 0.42) 0%,
+    rgba(255, 255, 255, 0.24) 7%,
+    rgba(0, 0, 0, 0.1) 12%,
+    transparent 24%
+  );
+}
+
+/* ── Act 3: WEFLASH-Scale Horizontal Shelf & Stepped Cobalt Curtain ── */
+.shelf-track {
+  transform: translate3d(calc(var(--shelf-pan, 0) * -74%), 0, 0);
+  will-change: transform;
+}
+
+@media (max-width: 767px) {
+  .shelf-track {
+    transform: translate3d(calc(var(--shelf-pan, 0) * -86%), 0, 0);
+  }
+}
+
+.shelf-curtain {
+  transform: translate3d(var(--shelf-curtain-x, 106%), 0, 0);
+  clip-path: polygon(
+    6% 0%,
+    100% 0%,
+    100% 100%,
+    6% 100%,
+    0% 82%,
+    4% 66%,
+    0% 50%,
+    4% 34%,
+    0% 18%
+  );
+  will-change: transform;
+}
+
+/* ── Act 4: Joyful Cobalt Member Phone ──────────────────────────── */
+.phone-stage-wrap {
+  opacity: var(--ph-enter-o, 0);
+  transform: translate3d(0, var(--ph-enter-y, 24px), 0);
+  will-change: transform, opacity;
+}
+
+.phone-device-shell {
+  transform: perspective(1200px) rotateX(var(--ph-tilt, 6deg));
+  will-change: transform;
+}
+
+.phone-screen-reel {
+  transform: translate3d(0, var(--ph-screen-y, 0%), 0);
+  will-change: transform;
+}
+
+@keyframes scan-beam {
+  0% {
+    transform: translateY(0%);
+    opacity: 0;
+  }
+  15% {
+    opacity: 1;
+  }
+  85% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(520%);
+    opacity: 0;
+  }
+}
+
+.animate-scan-beam {
+  animation: scan-beam 1.05s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
