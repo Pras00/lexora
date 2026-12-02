@@ -1,7 +1,6 @@
 'use client';
 
 import { useCallback, useRef, useState } from 'react';
-import Image from 'next/image';
 import QRCode from 'react-qr-code';
 import {
   CheckCircle2,
@@ -15,6 +14,7 @@ import {
 } from 'lucide-react';
 import { useStage } from '@/hooks/use-stage';
 import { scrollEngine } from '@/lib/scroll/engine';
+import { CollectorBookCover } from '../CollectorBookCover';
 import { getPhoneStep, phoneChoreography } from './choreography';
 
 const STEPS = [
@@ -147,12 +147,11 @@ export function PhoneSection() {
 
                       <div className="mt-3 p-2.5 rounded-2xl bg-lib-page border border-lib-line flex items-center gap-3 shadow-xs">
                         <div className="relative w-12 h-16 rounded-lg overflow-hidden shrink-0 bg-lib-stone">
-                          <Image
-                            src="/covers/laskar-pelangi.jpg"
-                            alt="Laskar Pelangi"
-                            fill
-                            sizes="56px"
-                            className="object-cover"
+                          <CollectorBookCover
+                            artKey="laskar-pelangi"
+                            title="Laskar Pelangi"
+                            author="Andrea Hirata"
+                            compact
                           />
                         </div>
                         <div className="min-w-0">
@@ -323,12 +322,11 @@ export function PhoneSection() {
                   </span>
                   <div className="mt-4 flex items-center gap-4">
                     <div className="book-cover-frame relative w-20 rounded-xl overflow-hidden shadow-md shrink-0 bg-lib-stone">
-                      <Image
-                        src="/covers/laskar-pelangi.jpg"
-                        alt="Laskar Pelangi"
-                        fill
-                        sizes="90px"
-                        className="object-cover"
+                      <CollectorBookCover
+                        artKey="laskar-pelangi"
+                        title="Laskar Pelangi"
+                        author="Andrea Hirata"
+                        compact
                       />
                     </div>
                     <div>

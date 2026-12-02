@@ -1,38 +1,44 @@
 'use client';
 
 import { useCallback, useRef, useState } from 'react';
-import Image from 'next/image';
 import { ArrowRight } from 'lucide-react';
 import { useStage } from '@/hooks/use-stage';
 import { scrollEngine } from '@/lib/scroll/engine';
+import { CollectorBookCover, type CollectorArtKey } from '../CollectorBookCover';
 import { getGenreDrumIndex, manifestoChoreography } from './choreography';
 
-const GENRE_DRUM = [
+const GENRE_DRUM: {
+  name: string;
+  shelf: string;
+  artKey: CollectorArtKey;
+  accent: string;
+  pillBg: string;
+}[] = [
   {
     name: 'Petualangan & Sastra',
     shelf: 'RAK C · 140+ judul',
-    cover: '/covers/laskar-pelangi.jpg',
+    artKey: 'laskar-pelangi',
     accent: 'text-lib-cobalt',
     pillBg: 'bg-lib-cobalt',
   },
   {
     name: 'Fantasi & Fiksi Seru',
     shelf: 'RAK F · 115+ judul',
-    cover: '/covers/harry-potter.jpg',
+    artKey: 'harry-potter',
     accent: 'text-lib-vermilion',
     pillBg: 'bg-lib-vermilion',
   },
   {
     name: 'Sains & Semesta',
     shelf: 'RAK E · 125+ judul',
-    cover: '/covers/kosmos.jpg',
+    artKey: 'kosmos',
     accent: 'text-lib-sage',
     pillBg: 'bg-lib-sage',
   },
   {
     name: 'Pengembangan Diri',
     shelf: 'RAK B · 130+ judul',
-    cover: '/covers/filosofi-teras.jpg',
+    artKey: 'filosofi-teras',
     accent: 'text-lib-ink',
     pillBg: 'bg-lib-gold',
   },
@@ -90,7 +96,7 @@ export function ManifestoSection() {
 
           {/* Center: GIGANTIC Editorial Manifesto with Inline Real Book Capsules & Scroll-Drawn Hand Brush Strokes */}
           <div className="my-auto py-3 sm:py-5 w-full">
-            <p className="lib-manifesto-giant text-lib-ink">
+            <div className="lib-manifesto-giant text-lib-ink">
               <span
                 className="transition-opacity duration-150"
                 style={{ opacity: 'var(--man-w0, 1)' }}
@@ -103,12 +109,11 @@ export function ManifestoSection() {
               >
                 eh buku{' '}
                 <span className="inline-flex align-middle mx-1 relative w-8 h-10 sm:w-11 sm:h-14 rounded-md overflow-hidden shadow-md border-2 border-white -rotate-3">
-                  <Image
-                    src="/covers/harry-potter.jpg"
-                    alt="Harry Potter"
-                    fill
-                    sizes="56px"
-                    className="object-cover"
+                  <CollectorBookCover
+                    artKey="harry-potter"
+                    title="Harry Potter"
+                    author="J.K. Rowling"
+                    compact
                   />
                 </span>{' '}
                 incaranmu sedang dipinjam orang lain?{' '}
@@ -146,12 +151,11 @@ export function ManifestoSection() {
               >
                 Pilih sampai 3 buku{' '}
                 <span className="inline-flex align-middle mx-1 relative w-8 h-10 sm:w-11 sm:h-14 rounded-md overflow-hidden shadow-md border-2 border-white rotate-3">
-                  <Image
-                    src="/covers/kosmos.jpg"
-                    alt="Kosmos"
-                    fill
-                    sizes="56px"
-                    className="object-cover"
+                  <CollectorBookCover
+                    artKey="kosmos"
+                    title="Kosmos"
+                    author="Carl Sagan"
+                    compact
                   />
                 </span>{' '}
                 favorit,{' '}
@@ -182,7 +186,7 @@ export function ManifestoSection() {
                   </svg>
                 </span>
               </span>
-            </p>
+            </div>
           </div>
 
           {/* Bottom: Joyful Interactive Genre Bar with Live Book Cover Preview */}
@@ -195,12 +199,11 @@ export function ManifestoSection() {
           >
             <div className="flex items-center gap-3.5">
               <div className="relative w-11 h-14 rounded-lg overflow-hidden shadow-sm shrink-0 border border-lib-line bg-lib-stone">
-                <Image
-                  src={activeGenre.cover}
-                  alt={activeGenre.name}
-                  fill
-                  sizes="56px"
-                  className="object-cover"
+                <CollectorBookCover
+                  artKey={activeGenre.artKey}
+                  title={activeGenre.name}
+                  author="Lexora"
+                  compact
                 />
               </div>
               <div className="min-w-0">

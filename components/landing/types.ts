@@ -1,4 +1,5 @@
 import type { BookWithCategory, Profile } from '@/types';
+import type { CollectorArtKey } from './CollectorBookCover';
 
 export interface LandingUser {
   id: string;
@@ -12,7 +13,7 @@ export interface ShelfBook {
   title: string;
   author: string;
   category: string;
-  coverUrl: string;
+  artKey: CollectorArtKey;
   availableStock: number;
   totalStock: number;
   shelfCode: string;
@@ -21,13 +22,13 @@ export interface ShelfBook {
   spineColorClass: string;
 }
 
-export const HERO_SHOWCASE_BOOKS = {
-  main: {
-    id: 'hero-laskar-pelangi',
+export const CURATED_SHELF_BOOKS: ShelfBook[] = [
+  {
+    id: 'shelf-laskar-pelangi',
     title: 'Laskar Pelangi',
     author: 'Andrea Hirata',
     category: 'Petualangan & Sastra',
-    coverUrl: '/covers/laskar-pelangi.jpg',
+    artKey: 'laskar-pelangi',
     availableStock: 5,
     totalStock: 5,
     shelfCode: 'RAK C-04',
@@ -36,32 +37,18 @@ export const HERO_SHOWCASE_BOOKS = {
       'Kisah hangat sepuluh anak Belitong yang menyalakan mimpi besar dari ruang kelas sederhana.',
     spineColorClass: 'bg-lib-gold',
   },
-  leftCompanion: {
-    title: 'Harry Potter',
-    coverUrl: '/covers/harry-potter.jpg',
-    shelfCode: 'RAK F-01',
-  },
-  rightCompanion: {
-    title: 'Bumi Manusia',
-    coverUrl: '/covers/bumi-manusia.jpg',
-    shelfCode: 'RAK C-01',
-  },
-};
-
-export const CURATED_SHELF_BOOKS: ShelfBook[] = [
-  HERO_SHOWCASE_BOOKS.main,
   {
     id: 'shelf-harry-potter',
     title: 'Harry Potter',
     author: 'J.K. Rowling',
     category: 'Fantasi & Remaja',
-    coverUrl: '/covers/harry-potter.jpg',
+    artKey: 'harry-potter',
     availableStock: 4,
     totalStock: 5,
     shelfCode: 'RAK F-01',
     year: 1997,
     description:
-      'Petualangan sihir legendaris di Hogwarts yang selalu jadi pintu masuk paling seru ke dunia membaca.',
+      'Petualangan sihir legendaris menuju Hogwarts yang selalu jadi pintu masuk paling seru ke dunia membaca.',
     spineColorClass: 'bg-lib-vermilion',
   },
   {
@@ -69,21 +56,21 @@ export const CURATED_SHELF_BOOKS: ShelfBook[] = [
     title: 'Bumi Manusia',
     author: 'Pramoedya Ananta Toer',
     category: 'Sastra Indonesia',
-    coverUrl: '/covers/bumi-manusia.jpg',
+    artKey: 'bumi-manusia',
     availableStock: 4,
     totalStock: 5,
     shelfCode: 'RAK C-01',
     year: 1980,
     description:
       'Kisah Minke di tengah Hindia Belanda awal abad ke-20 — mahakarya sastra Indonesia yang selalu jadi favorit.',
-    spineColorClass: 'bg-lib-cobalt',
+    spineColorClass: 'bg-lib-sage',
   },
   {
     id: 'shelf-kosmos',
     title: 'Kosmos',
     author: 'Carl Sagan',
     category: 'Sains & Semesta',
-    coverUrl: '/covers/kosmos.jpg',
+    artKey: 'kosmos',
     availableStock: 3,
     totalStock: 4,
     shelfCode: 'RAK E-07',
@@ -97,35 +84,35 @@ export const CURATED_SHELF_BOOKS: ShelfBook[] = [
     title: 'Laut Bercerita',
     author: 'Leila S. Chudori',
     category: 'Fiksi Sejarah',
-    coverUrl: '/covers/laut-bercerita.jpg',
+    artKey: 'laut-bercerita',
     availableStock: 3,
     totalStock: 4,
     shelfCode: 'RAK D-08',
     year: 2017,
     description:
       'Novel menyentuh tentang persahabatan, keberanian, dan harapan yang tak lekang oleh waktu.',
-    spineColorClass: 'bg-lib-vermilion',
+    spineColorClass: 'bg-lib-cobalt',
   },
   {
     id: 'shelf-filosofi-teras',
     title: 'Filosofi Teras',
     author: 'Henry Manampiring',
     category: 'Pengembangan Diri',
-    coverUrl: '/covers/filosofi-teras.jpg',
+    artKey: 'filosofi-teras',
     availableStock: 3,
     totalStock: 4,
     shelfCode: 'RAK B-05',
     year: 2018,
     description:
       'Pengantar filsafat Stoa yang ringan dan menyenangkan untuk menjaga pikiran tetap tenang setiap hari.',
-    spineColorClass: 'bg-lib-sage',
+    spineColorClass: 'bg-lib-vermilion',
   },
   {
     id: 'shelf-gadis-kretek',
     title: 'Gadis Kretek',
     author: 'Ratih Kumala',
     category: 'Fiksi Sejarah',
-    coverUrl: '/covers/gadis-kretek.jpg',
+    artKey: 'gadis-kretek',
     availableStock: 3,
     totalStock: 4,
     shelfCode: 'RAK D-11',
@@ -139,7 +126,7 @@ export const CURATED_SHELF_BOOKS: ShelfBook[] = [
     title: 'Sapiens',
     author: 'Yuval Noah Harari',
     category: 'Sejarah & Sains',
-    coverUrl: '/covers/sapiens.jpg',
+    artKey: 'sapiens',
     availableStock: 4,
     totalStock: 5,
     shelfCode: 'RAK E-02',
@@ -150,61 +137,24 @@ export const CURATED_SHELF_BOOKS: ShelfBook[] = [
   },
 ];
 
-const SHELF_CODES = [
-  'RAK C-04',
-  'RAK F-01',
-  'RAK C-01',
-  'RAK E-07',
-  'RAK D-08',
-  'RAK B-05',
-  'RAK D-11',
-  'RAK E-02',
-];
-
-const SPINE_COLORS = [
-  'bg-lib-gold',
-  'bg-lib-vermilion',
-  'bg-lib-cobalt',
-  'bg-lib-sage',
-];
-
+/**
+ * Enrich our HD collector showcase books with live NeonDB stock numbers whenever titles match.
+ */
 export function mergeShelfBooks(dbBooks: BookWithCategory[]): ShelfBook[] {
-  const validDbBooks = (dbBooks || []).filter(
-    (b) => b.cover_url && b.cover_url.startsWith('/covers/')
-  );
-
-  // Always keep our joyful all-ages curated classics first, enriched with live DB books
-  const result: ShelfBook[] = [...CURATED_SHELF_BOOKS.slice(0, 4)];
-  const existingTitles = new Set(result.map((b) => b.title.toLowerCase()));
-
-  for (const book of validDbBooks) {
-    if (result.length >= 8) break;
-    if (existingTitles.has(book.title.toLowerCase())) continue;
-    existingTitles.add(book.title.toLowerCase());
-    const idx = result.length;
-    result.push({
-      id: book.id,
-      title: book.title,
-      author: book.author,
-      category: book.category?.name || 'Koleksi Pilihan',
-      coverUrl: book.cover_url!,
-      availableStock: book.available_stock,
-      totalStock: book.total_stock,
-      shelfCode: SHELF_CODES[idx % SHELF_CODES.length],
-      year: book.published_year || 2020,
-      description:
-        book.description ||
-        'Tersedia di rak perpustakaan fisik Lexora dan bisa langsung kamu reservasi dari akun anggota.',
-      spineColorClass: SPINE_COLORS[idx % SPINE_COLORS.length],
-    });
+  if (!dbBooks || dbBooks.length === 0) {
+    return CURATED_SHELF_BOOKS;
   }
 
-  for (const fallback of CURATED_SHELF_BOOKS) {
-    if (result.length >= 8) break;
-    if (!existingTitles.has(fallback.title.toLowerCase())) {
-      result.push(fallback);
-    }
-  }
-
-  return result;
+  return CURATED_SHELF_BOOKS.map((curated) => {
+    const match = dbBooks.find((db) =>
+      db.title.toLowerCase().includes(curated.title.toLowerCase())
+    );
+    if (!match) return curated;
+    return {
+      ...curated,
+      id: match.id,
+      availableStock: match.available_stock,
+      totalStock: match.total_stock,
+    };
+  });
 }

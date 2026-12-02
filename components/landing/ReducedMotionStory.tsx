@@ -4,6 +4,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import QRCode from 'react-qr-code';
 import { BookOpen } from 'lucide-react';
+import { CollectorBookCover } from './CollectorBookCover';
 import { MembershipCloseSection } from './act-membership/MembershipCloseSection';
 import type { ShelfBook } from './types';
 
@@ -67,6 +68,24 @@ export function ReducedMotionStory({
         </div>
       </section>
 
+      {/* Static Reading Room Banner */}
+      <section id="section-room" className="relative bg-lib-ink text-lib-paper">
+        <div className="relative h-72 sm:h-96 w-full overflow-hidden">
+          <Image
+            src="/landing/lexora-reading-room.jpg"
+            alt="Ruang Baca Perpustakaan Lexora"
+            fill
+            sizes="100vw"
+            className="object-cover"
+          />
+          <div className="absolute inset-0 bg-lib-ink/45 flex items-center justify-center px-5 text-center">
+            <h2 className="lib-display-act text-white max-w-2xl">
+              Selamat datang di Ruang Baca Lexora.
+            </h2>
+          </div>
+        </div>
+      </section>
+
       {/* Static Shelf */}
       <section id="section-shelf" className="bg-lib-page px-5 sm:px-8 py-16">
         <div className="max-w-7xl mx-auto">
@@ -83,12 +102,10 @@ export function ReducedMotionStory({
                 className="rounded-2xl border border-lib-line bg-lib-paper p-3"
               >
                 <div className="book-cover-frame relative w-full rounded-xl overflow-hidden bg-lib-stone">
-                  <Image
-                    src={book.coverUrl}
-                    alt={book.title}
-                    fill
-                    sizes="(max-width: 640px) 180px, 240px"
-                    className="object-cover"
+                  <CollectorBookCover
+                    artKey={book.artKey}
+                    title={book.title}
+                    author={book.author}
                   />
                 </div>
                 <p className="lib-index-label text-xs font-bold text-lib-cobalt mt-2.5">

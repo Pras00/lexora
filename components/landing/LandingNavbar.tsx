@@ -16,6 +16,7 @@ interface LandingNavbarProps {
 }
 
 const NAV_CHAPTERS = [
+  { id: 'room', label: 'Ruang Baca', progress: 0.28 },
   { id: 'manifesto', label: 'Kenapa Lexora', progress: 0.45 },
   { id: 'shelf', label: 'Rak Koleksi', progress: 0.25 },
   { id: 'phone', label: 'Cara Pinjam', progress: 0.2 },
@@ -55,11 +56,18 @@ export function LandingNavbar({
     scrollEngine.scrollToStage(id, progress);
   };
 
+  const isRoomDark =
+    !reducedMotion &&
+    stageState.surface === 'dark' &&
+    (stageState.id === 'room' || stageState.id === 'opening');
+
   return (
     <header
       className={`fixed top-0 inset-x-0 z-50 h-16 transition-colors duration-300 ${
         isDark
-          ? 'bg-lib-cobalt/90 text-lib-paper border-b border-lib-line-dark backdrop-blur-md'
+          ? isRoomDark
+            ? 'bg-lib-ink/75 text-lib-paper border-b border-lib-line-dark backdrop-blur-md'
+            : 'bg-lib-cobalt/90 text-lib-paper border-b border-lib-line-dark backdrop-blur-md'
           : stageState.scrolled
             ? 'bg-lib-paper/92 text-lib-ink border-b border-lib-line backdrop-blur-md'
             : 'bg-lib-paper/0 text-lib-ink border-b border-transparent'

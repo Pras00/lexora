@@ -4,6 +4,7 @@ import { useReducedMotion } from '@/hooks/use-reduced-motion';
 import { useGuidedTour } from '@/hooks/use-guided-tour';
 import { LandingNavbar } from './LandingNavbar';
 import { OpeningSection } from './act-opening/OpeningSection';
+import { ReadingRoomSection } from './act-room/ReadingRoomSection';
 import { ManifestoSection } from './act-manifesto/ManifestoSection';
 import { ShelfSection } from './act-shelf/ShelfSection';
 import { PhoneSection } from './act-phone/PhoneSection';
@@ -19,7 +20,7 @@ interface LexoraLandingProps {
 
 export function LexoraLanding({ books, user, userRole }: LexoraLandingProps) {
   const reducedMotion = useReducedMotion();
-  const { isTouring, startTour, stopTour } = useGuidedTour(15500);
+  const { isTouring, startTour, stopTour } = useGuidedTour(18000);
   const isAuthenticated = Boolean(user);
 
   return (
@@ -45,6 +46,7 @@ export function LexoraLanding({ books, user, userRole }: LexoraLandingProps) {
             isTouring={isTouring}
             onStartTour={startTour}
           />
+          <ReadingRoomSection />
           <ManifestoSection />
           <ShelfSection books={books} isAuthenticated={isAuthenticated} />
           <PhoneSection />

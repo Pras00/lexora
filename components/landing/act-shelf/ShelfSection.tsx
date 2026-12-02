@@ -1,10 +1,10 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import Image from 'next/image';
 import Link from 'next/link';
 import { ArrowRight, MapPin, X } from 'lucide-react';
 import { useStage } from '@/hooks/use-stage';
+import { CollectorBookCover } from '../CollectorBookCover';
 import { shelfChoreography } from './choreography';
 import type { ShelfBook } from '../types';
 
@@ -105,15 +105,12 @@ export function ShelfSection({ books, isAuthenticated }: ShelfSectionProps) {
                     aria-hidden="true"
                     className={`w-2.5 shrink-0 ${book.spineColorClass}`}
                   />
-                  <div className="book-cover-frame relative flex-1">
-                    <Image
-                      src={book.coverUrl}
-                      alt={book.title}
-                      fill
-                      sizes="(max-width: 640px) 130px, 180px"
-                      className="object-cover transition-transform duration-300 group-hover:scale-105"
+                  <div className="book-cover-frame relative flex-1 transition-transform duration-300 group-hover:scale-105">
+                    <CollectorBookCover
+                      artKey={book.artKey}
+                      title={book.title}
+                      author={book.author}
                     />
-                    <div className="book-spine-sheen absolute inset-0 pointer-events-none" />
                   </div>
                 </div>
 
@@ -186,14 +183,11 @@ export function ShelfSection({ books, isAuthenticated }: ShelfSectionProps) {
             >
               <div className="flex items-start gap-4 sm:gap-5">
                 <div className="book-cover-frame relative w-24 sm:w-28 shrink-0 rounded-xl overflow-hidden bg-lib-stone shadow-md border border-lib-line">
-                  <Image
-                    src={selectedBook.coverUrl}
-                    alt={selectedBook.title}
-                    fill
-                    sizes="120px"
-                    className="object-cover"
+                  <CollectorBookCover
+                    artKey={selectedBook.artKey}
+                    title={selectedBook.title}
+                    author={selectedBook.author}
                   />
-                  <div className="book-spine-sheen absolute inset-0 pointer-events-none" />
                 </div>
 
                 <div className="flex-1 min-w-0">

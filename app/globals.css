@@ -126,18 +126,33 @@ body {
    Zero framer-motion • Zero mechanical grids • Gigantic balanced scale
    ================================================================== */
 
-/* Act 1: Gigantic Sunlit Hero + Oversized 3D Opening Book + Sky Sheet */
+/* Act 1: Center-Shifted 3D Multi-Page Opening Book + Zero-Blur Clip-Path HD Portal */
 @property --op-line1-x { syntax: '<length-percentage>'; inherits: true; initial-value: 0vw; }
 @property --op-line2-x { syntax: '<length-percentage>'; inherits: true; initial-value: 0vw; }
 @property --op-type-o { syntax: '<number>'; inherits: true; initial-value: 1; }
-@property --op-brush-off { syntax: '<number>'; inherits: true; initial-value: 0; }
-@property --op-book-rot { syntax: '<angle>'; inherits: true; initial-value: -6deg; }
+@property --op-book-rot { syntax: '<angle>'; inherits: true; initial-value: -4deg; }
+@property --op-book-tx { syntax: '<percentage>'; inherits: true; initial-value: 0%; }
 @property --op-book-sc { syntax: '<number>'; inherits: true; initial-value: 1; }
 @property --op-cover-ry { syntax: '<angle>'; inherits: true; initial-value: 0deg; }
-@property --op-side-spread { syntax: '<number>'; inherits: true; initial-value: 0; }
+@property --op-page1-ry { syntax: '<angle>'; inherits: true; initial-value: 0deg; }
+@property --op-page2-ry { syntax: '<angle>'; inherits: true; initial-value: 0deg; }
 @property --op-hud-o { syntax: '<number>'; inherits: true; initial-value: 1; }
-@property --op-sheet-y { syntax: '<percentage>'; inherits: true; initial-value: 102%; }
-@property --op-sheet-rad { syntax: '<length>'; inherits: true; initial-value: 44px; }
+@property --op-flank-o { syntax: '<number>'; inherits: true; initial-value: 0; }
+@property --op-flank-y { syntax: '<length>'; inherits: true; initial-value: 18px; }
+@property --op-portal-o { syntax: '<number>'; inherits: true; initial-value: 0; }
+@property --op-portal-top { syntax: '<percentage>'; inherits: true; initial-value: 22%; }
+@property --op-portal-right { syntax: '<percentage>'; inherits: true; initial-value: 24%; }
+@property --op-portal-bottom { syntax: '<percentage>'; inherits: true; initial-value: 22%; }
+@property --op-portal-left { syntax: '<percentage>'; inherits: true; initial-value: 50%; }
+@property --op-portal-rad { syntax: '<length>'; inherits: true; initial-value: 16px; }
+@property --op-portal-sc { syntax: '<number>'; inherits: true; initial-value: 1.09; }
+
+/* Act 2 (NEW): Inside the Sunlit Library Reading Room with Hotspots */
+@property --rm-bg-sc { syntax: '<number>'; inherits: true; initial-value: 1; }
+@property --rm-ui-o { syntax: '<number>'; inherits: true; initial-value: 0; }
+@property --rm-ui-y { syntax: '<length>'; inherits: true; initial-value: 18px; }
+@property --rm-exit-y { syntax: '<percentage>'; inherits: true; initial-value: 102%; }
+@property --rm-exit-rad { syntax: '<length>'; inherits: true; initial-value: 44px; }
 
 /* Act 2: Gigantic Reading Manifesto + Organic Brush Strokes + Genre Drum */
 @property --man-w0 { syntax: '<number>'; inherits: true; initial-value: 1; }
@@ -163,7 +178,8 @@ body {
 @property --ph-bar { syntax: '<percentage>'; inherits: true; initial-value: 0%; }
 
 /* Runways */
-.runway-opening { min-height: 300svh; }
+.runway-opening { min-height: 350svh; }
+.runway-room { min-height: 250svh; }
 .runway-manifesto { min-height: 290svh; }
 .runway-shelf { min-height: 400svh; }
 .runway-phone { min-height: 360svh; }
@@ -224,56 +240,74 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+.lib-serif-face {
+  font-family: var(--font-land-display);
+  font-variation-settings: "SOFT" 65, "opsz" 48;
+}
+
 .tabular {
   font-variant-numeric: tabular-nums;
 }
 
-/* ── Act 1: Oversized 3D Opening Book Stage ─────────────────────── */
+/* ── Act 1: Center-Shifted 3D Multi-Page Book + Zero-Blur Clip-Path Portal ── */
 .opening-book-scene {
-  perspective: 1500px;
+  perspective: 1800px;
 }
 
 .opening-book-assembly {
   position: relative;
-  width: clamp(168px, min(25vw, 35svh), 268px);
+  width: clamp(190px, min(25vw, 39svh), 282px);
   aspect-ratio: 2 / 3;
   transform-style: preserve-3d;
-  transform: rotateZ(var(--op-book-rot, -6deg)) scale(var(--op-book-sc, 1));
+  transform: translate3d(var(--op-book-tx, 0%), 0, 0)
+    rotateZ(var(--op-book-rot, -4deg))
+    scale(var(--op-book-sc, 1));
   will-change: transform;
 }
 
-.opening-companion-left {
-  width: clamp(118px, min(16vw, 25svh), 182px);
-  aspect-ratio: 2 / 3;
-  transform: translate3d(
-      calc(-38% - var(--op-side-spread, 0) * 28%),
-      calc(8% + var(--op-side-spread, 0) * 6%),
-      0
-    )
-    rotateZ(calc(-15deg - var(--op-side-spread, 0) * 7deg));
-  will-change: transform;
-}
-
-.opening-companion-right {
-  width: clamp(118px, min(16vw, 25svh), 182px);
-  aspect-ratio: 2 / 3;
-  transform: translate3d(
-      calc(38% + var(--op-side-spread, 0) * 28%),
-      calc(10% + var(--op-side-spread, 0) * 6%),
-      0
-    )
-    rotateZ(calc(14deg + var(--op-side-spread, 0) * 7deg));
-  will-change: transform;
+@media (max-width: 639px) {
+  .opening-book-assembly {
+    width: clamp(178px, 48vw, 215px);
+    transform: translate3d(calc(var(--op-book-tx, 0%) * 0.25), 0, 0)
+      rotateZ(var(--op-book-rot, -4deg))
+      scale(var(--op-book-sc, 1));
+  }
 }
 
 .opening-book-pages {
   position: absolute;
   inset: 0;
-  border-radius: 5px 16px 16px 5px;
-  background: linear-gradient(90deg, #e5dac6 0%, #fffdf7 10%, #ffffff 94%, #e5dac6 100%);
+  border-radius: 4px 16px 16px 4px;
+  background: linear-gradient(90deg, #e5dac6 0%, #fffdf7 8%, #ffffff 95%, #e5dac6 100%);
   box-shadow:
-    inset 7px 0 14px rgba(23, 27, 44, 0.14),
-    0 28px 54px rgba(23, 27, 44, 0.24);
+    inset 10px 0 18px rgba(23, 27, 44, 0.14),
+    0 28px 60px rgba(23, 27, 44, 0.22);
+}
+
+.opening-flip-page-1 {
+  position: absolute;
+  inset: 3px 3px 3px 0;
+  transform-origin: left center;
+  transform-style: preserve-3d;
+  transform: rotateY(var(--op-page1-ry, 0deg));
+  border-radius: 3px 13px 13px 3px;
+  background: linear-gradient(90deg, #ede5d4 0%, #fffdf7 14%, #faf5ea 100%);
+  border: 1px solid rgba(23, 27, 44, 0.08);
+  backface-visibility: visible;
+  will-change: transform;
+}
+
+.opening-flip-page-2 {
+  position: absolute;
+  inset: 5px 5px 5px 0;
+  transform-origin: left center;
+  transform-style: preserve-3d;
+  transform: rotateY(var(--op-page2-ry, 0deg));
+  border-radius: 3px 12px 12px 3px;
+  background: linear-gradient(90deg, #f1eadb 0%, #fffdf7 16%, #ffffff 100%);
+  border: 1px solid rgba(23, 27, 44, 0.07);
+  backface-visibility: visible;
+  will-change: transform;
 }
 
 .opening-book-cover {
@@ -282,7 +316,7 @@ body {
   transform-origin: left center;
   transform-style: preserve-3d;
   transform: rotateY(var(--op-cover-ry, 0deg));
-  border-radius: 5px 16px 16px 5px;
+  border-radius: 4px 16px 16px 4px;
   will-change: transform;
 }
 
@@ -290,8 +324,9 @@ body {
   position: absolute;
   inset: 0;
   backface-visibility: hidden;
-  border-radius: 5px 16px 16px 5px;
+  border-radius: 4px 16px 16px 4px;
   overflow: hidden;
+  background: linear-gradient(145deg, #4338ca 0%, #3730a3 58%, #241f72 100%);
 }
 
 .opening-book-cover-back {
@@ -299,15 +334,72 @@ body {
   inset: 0;
   backface-visibility: hidden;
   transform: rotateY(180deg);
-  border-radius: 16px 5px 5px 16px;
-  background: #3730a3;
+  border-radius: 16px 4px 4px 16px;
+  background: linear-gradient(270deg, #e7decb 0%, #fffdf7 10%, #faf6ec 100%);
+  box-shadow: inset -10px 0 18px rgba(23, 27, 44, 0.14);
 }
 
-.opening-sheet-takeover {
-  transform: translate3d(0, var(--op-sheet-y, 102%), 0);
-  border-top-left-radius: var(--op-sheet-rad, 44px);
-  border-top-right-radius: var(--op-sheet-rad, 44px);
+/* Zero-Blur Full-Resolution HD Clip-Path Portal */
+.opening-hd-portal {
+  opacity: var(--op-portal-o, 0);
+  clip-path: inset(
+    var(--op-portal-top, 22%) var(--op-portal-right, 24%)
+      var(--op-portal-bottom, 22%) var(--op-portal-left, 50%) round
+      var(--op-portal-rad, 16px)
+  );
+  will-change: clip-path, opacity;
+}
+
+.opening-hd-portal-img {
+  transform: scale(var(--op-portal-sc, 1.09));
+  will-change: transform;
+}
+
+/* Act 2: Sunlit Reading Room Depth & Exit Sheet */
+.room-bg-parallax {
+  transform: scale(var(--rm-bg-sc, 1));
+  will-change: transform;
+}
+
+.room-exit-sheet {
+  transform: translate3d(0, var(--rm-exit-y, 102%), 0);
+  border-top-left-radius: var(--rm-exit-rad, 44px);
+  border-top-right-radius: var(--rm-exit-rad, 44px);
   will-change: transform, border-radius;
+}
+
+@keyframes hotspot-ping {
+  0% {
+    transform: scale(1);
+    opacity: 0.85;
+  }
+  70% {
+    transform: scale(1.9);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1.9);
+    opacity: 0;
+  }
+}
+
+.animate-hotspot-ping {
+  animation: hotspot-ping 2.2s cubic-bezier(0, 0, 0.2, 1) infinite;
+}
+
+.hotspot-literature {
+  left: 22%;
+  top: 56%;
+}
+
+.hotspot-science {
+  left: 50%;
+  top: 46%;
+}
+
+.hotspot-desk {
+  left: 82%;
+  top: 67%;
 }
 
 .book-cover-frame {
