@@ -1,3 +1,4 @@
+import type Lenis from 'lenis';
 import { clamp } from './math';
 
 export type StageSurface = 'light' | 'dark';
@@ -8,9 +9,9 @@ export interface StageConfig {
   id: string;
   element: HTMLElement;
   surface: StageSurface;
-  /** Optional dynamic surface resolver for mid-stage takeovers or curtain wipes. */
+  /** Optional dynamic surface resolver for mid-stage takeovers or portals. */
   surfaceResolver?: (progress: number) => StageSurface;
-  /** Damping factor for smooth wheel interpolation (default 14). */
+  /** Damping factor for smooth interpolation (default 22 when paired with Lenis). */
   damping?: number;
   /** Pure choreography function mapping damped progress (0..1) to CSS custom property pairs. */
   choreography: (progress: number) => ChoreographyResult;
@@ -40,6 +41,7 @@ type PolarityListener = (state: ActiveStageState) => void;
 class ScrollEngine {
   private stages = new Map<string, InternalStage>();
   private polarityListeners = new Set<PolarityListener>();
+  private lenisInstance: Lenis | null = null;
   private rafId: number | null = null;
   private lastTimestamp = 0;
   private listening = false;
@@ -49,6 +51,14 @@ class ScrollEngine {
     scrolled: false,
     pageProgress: 0,
   };
+
+  setLenis(lenis: Lenis | null) {
+    this.lenisInstance = lenis;
+  }
+
+  notifyScroll() {
+    this.schedule();
+  }
 
   private handleScroll = () => {
     this.schedule();
@@ -115,7 +125,12 @@ class ScrollEngine {
     const docTop = window.scrollY + rect.top;
     const travel = Math.max(0, rect.height - window.innerHeight);
     const destY = docTop + travel * clamp(targetProgress, 0, 1);
-    window.scrollTo({ top: destY, behavior: 'smooth' });
+
+    if (this.lenisInstance) {
+      this.lenisInstance.scrollTo(destY, { duration: 1.35 });
+    } else {
+      window.scrollTo({ top: destY, behavior: 'smooth' });
+    }
   }
 
   private schedule() {
@@ -138,7 +153,7 @@ class ScrollEngine {
     const rawPageProgress = clamp(scrollY / maxScroll, 0, 1);
     const quantizedPageProgress = Math.round(rawPageProgress * 100) / 100;
 
-    // 1. READ PHASE — batch all DOM reads together
+    // 1. READ PHASE — batch all DOM geometry reads together
     this.stages.forEach((stage) => {
       const rect = stage.element.getBoundingClientRect();
       stage.rectTop = rect.top;
@@ -156,15 +171,17 @@ class ScrollEngine {
     let foundActive = false;
 
     const navProbeY = 52;
+    // When Lenis smooths wheel ticks, use crisp responsive tracking so motion feels immediate & liquid
+    const defaultDamping = this.lenisInstance ? 24 : 15;
 
     this.stages.forEach((stage) => {
-      const damping = stage.damping ?? 15;
+      const damping = stage.damping ?? defaultDamping;
       if (!stage.initialized) {
         stage.current = stage.target;
         stage.initialized = true;
       } else {
         const delta = stage.target - stage.current;
-        if (Math.abs(delta) < 0.0004) {
+        if (Math.abs(delta) < 0.0003) {
           stage.current = stage.target;
         } else {
           const alpha = 1 - Math.exp(-damping * dt);

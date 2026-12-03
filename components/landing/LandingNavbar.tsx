@@ -16,7 +16,7 @@ interface LandingNavbarProps {
 }
 
 const NAV_CHAPTERS = [
-  { id: 'room', label: 'Ruang Baca', progress: 0.28 },
+  { id: 'opening', label: 'Ruang Baca', progress: 0.78 },
   { id: 'manifesto', label: 'Kenapa Lexora', progress: 0.45 },
   { id: 'shelf', label: 'Rak Koleksi', progress: 0.25 },
   { id: 'phone', label: 'Cara Pinjam', progress: 0.2 },

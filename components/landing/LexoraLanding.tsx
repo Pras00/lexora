@@ -2,9 +2,9 @@
 
 import { useReducedMotion } from '@/hooks/use-reduced-motion';
 import { useGuidedTour } from '@/hooks/use-guided-tour';
+import { SmoothScrollProvider } from './SmoothScrollProvider';
 import { LandingNavbar } from './LandingNavbar';
 import { OpeningSection } from './act-opening/OpeningSection';
-import { ReadingRoomSection } from './act-room/ReadingRoomSection';
 import { ManifestoSection } from './act-manifesto/ManifestoSection';
 import { ShelfSection } from './act-shelf/ShelfSection';
 import { PhoneSection } from './act-phone/PhoneSection';
@@ -24,38 +24,39 @@ export function LexoraLanding({ books, user, userRole }: LexoraLandingProps) {
   const isAuthenticated = Boolean(user);
 
   return (
-    <div className="landing-root min-h-screen bg-lib-paper text-lib-ink relative">
-      <LandingNavbar
-        user={user}
-        reducedMotion={reducedMotion}
-        isTouring={isTouring}
-        onStopTour={stopTour}
-      />
-
-      {reducedMotion ? (
-        <ReducedMotionStory
-          books={books}
-          isAuthenticated={isAuthenticated}
-          userRole={userRole}
+    <SmoothScrollProvider enabled={!reducedMotion && !isTouring}>
+      <div className="landing-root min-h-screen bg-lib-paper text-lib-ink relative">
+        <LandingNavbar
+          user={user}
+          reducedMotion={reducedMotion}
+          isTouring={isTouring}
+          onStopTour={stopTour}
         />
-      ) : (
-        <main>
-          <OpeningSection
+
+        {reducedMotion ? (
+          <ReducedMotionStory
             books={books}
-            isAuthenticated={isAuthenticated}
-            isTouring={isTouring}
-            onStartTour={startTour}
-          />
-          <ReadingRoomSection />
-          <ManifestoSection />
-          <ShelfSection books={books} isAuthenticated={isAuthenticated} />
-          <PhoneSection />
-          <MembershipCloseSection
             isAuthenticated={isAuthenticated}
             userRole={userRole}
           />
-        </main>
-      )}
-    </div>
+        ) : (
+          <main>
+            <OpeningSection
+              books={books}
+              isAuthenticated={isAuthenticated}
+              isTouring={isTouring}
+              onStartTour={startTour}
+            />
+            <ManifestoSection />
+            <ShelfSection books={books} isAuthenticated={isAuthenticated} />
+            <PhoneSection />
+            <MembershipCloseSection
+              isAuthenticated={isAuthenticated}
+              userRole={userRole}
+            />
+          </main>
+        )}
+      </div>
+    </SmoothScrollProvider>
   );
 }
