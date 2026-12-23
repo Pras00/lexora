@@ -42,7 +42,7 @@ export function StatCard({
   description,
   icon: Icon,
   variant = 'primary',
-}: StatCardProps) {
+}: Readonly<StatCardProps>) {
   const current = variantStyles[variant];
 
   return (

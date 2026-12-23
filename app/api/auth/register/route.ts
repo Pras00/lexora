@@ -1,15 +1,19 @@
 import { NextResponse, type NextRequest } from 'next/server';
-import { sql } from '@/lib/db/neon';
+import { queryRows, sql } from '@/lib/db/neon';
+import { toSafeActionError } from '@/lib/db/errors';
 import { registerSchema } from '@/lib/validations/auth.schema';
 
 export async function POST(request: NextRequest) {
   try {
-    const body = await request.json();
+    const body: unknown = await request.json();
     const validated = registerSchema.safeParse(body);
 
     if (!validated.success) {
       return NextResponse.json(
-        { success: false, error: validated.error.issues[0]?.message || 'Data pendaftaran tidak valid.' },
+        {
+          success: false,
+          error: validated.error.issues[0]?.message || 'Data pendaftaran tidak valid.',
+        },
         { status: 400 }
       );
     }
@@ -17,24 +21,21 @@ export async function POST(request: NextRequest) {
     const { fullName, email, password, phone } = validated.data;
     const trimmedEmail = email.trim().toLowerCase();
 
-    // Cek apakah email sudah terdaftar
-    const existing = await sql`
+    const existing = await queryRows<{ id: string }>`
       SELECT id FROM public.profiles WHERE email = ${trimmedEmail} LIMIT 1
     `;
 
     if (existing.length > 0) {
       return NextResponse.json(
-        { success: false, error: 'Email ini sudah terdaftar. Silakan gunakan email lain atau masuk.' },
-        { status: 400 }
+        {
+          success: false,
+          error: 'Email ini sudah terdaftar. Silakan gunakan email lain atau masuk.',
+        },
+        { status: 409 }
       );
     }
 
-    // Buat nomor anggota unik: LX-XXXX
-    const countRes = await sql`SELECT COUNT(*)::int as count FROM public.profiles`;
-    const nextNumber = ((countRes[0]?.count ?? 0) + 1).toString().padStart(4, '0');
-    const memberNumber = `LX-${nextNumber}`;
-
-    // Insert user baru dengan password_hash menggunakan pgcrypto crypt
+    // Gunakan sequence PostgreSQL agar aman dari race condition pendaftaran bersamaan
     await sql`
       INSERT INTO public.profiles (
         full_name,
@@ -50,7 +51,7 @@ export async function POST(request: NextRequest) {
       ) VALUES (
         ${fullName.trim()},
         'member',
-        ${memberNumber},
+        'LX-' || LPAD(nextval('member_number_seq')::TEXT, 4, '0'),
         ${phone?.trim() || null},
         ${trimmedEmail},
         crypt(${password}, gen_salt('bf')),
@@ -66,12 +67,11 @@ export async function POST(request: NextRequest) {
       message: 'Pendaftaran berhasil! Akun Anda telah aktif.',
     });
   } catch (err: unknown) {
-    console.error('Registration error:', err);
-    const message = err instanceof Error ? err.message : 'Terjadi kesalahan sistem saat mendaftar.';
-    return NextResponse.json(
-      { success: false, error: message },
-      { status: 500 }
+    const message = toSafeActionError(
+      err,
+      'Terjadi kesalahan sistem saat mendaftar. Silakan coba lagi.',
+      'api/auth/register'
     );
+    return NextResponse.json({ success: false, error: message }, { status: 500 });
   }
 }
-

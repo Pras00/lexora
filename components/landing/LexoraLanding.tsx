@@ -1,7 +1,7 @@
 'use client';
 
-import { useReducedMotion } from '@/hooks/use-reduced-motion';
-import { useGuidedTour } from '@/hooks/use-guided-tour';
+import { useReducedMotion } from '@/lib/hooks/use-reduced-motion';
+import { useGuidedTour } from '@/lib/hooks/use-guided-tour';
 import { SmoothScrollProvider } from './SmoothScrollProvider';
 import { LandingNavbar } from './LandingNavbar';
 import { OpeningSection } from './act-opening/OpeningSection';
@@ -18,7 +18,11 @@ interface LexoraLandingProps {
   userRole: string;
 }
 
-export function LexoraLanding({ books, user, userRole }: LexoraLandingProps) {
+export function LexoraLanding({
+  books,
+  user,
+  userRole,
+}: Readonly<LexoraLandingProps>) {
   const reducedMotion = useReducedMotion();
   const { isTouring, startTour, stopTour } = useGuidedTour(18000);
   const isAuthenticated = Boolean(user);
@@ -42,7 +46,6 @@ export function LexoraLanding({ books, user, userRole }: LexoraLandingProps) {
         ) : (
           <main>
             <OpeningSection
-              books={books}
               isAuthenticated={isAuthenticated}
               isTouring={isTouring}
               onStartTour={startTour}

@@ -1,26 +1,161 @@
 'use server';
 
-import { sql } from '@/lib/db/neon';
-import { getCurrentUser } from '@/lib/auth';
-import { calculateOverdueFine, calculateDamageReplacementCost } from '@/lib/fine-calculator';
-import { DamageLevel } from '@/types';
 import { revalidatePath } from 'next/cache';
+import { queryRows, sql } from '@/lib/db/neon';
+import { toSafeActionError } from '@/lib/db/errors';
+import { requireAdmin, requireAuth } from '@/lib/auth';
+import { CIRCULATION_RULES } from '@/lib/constants/circulation';
+import {
+  calculateDamageReplacementCost,
+  calculateOverdueFine,
+} from '@/lib/fine-calculator';
+import {
+  extendLoanSchema,
+  pickupPassSchema,
+  returnItemSchema,
+} from '@/lib/validations/loan.schema';
+import { uuidSchema } from '@/lib/validations/common.schema';
+import type { DamageLevel } from '@/types';
+
+interface PickupPassRow {
+  id: string;
+  request_id: string;
+  status: string;
+  expires_at: string;
+  user_id: string;
+  request_number: string;
+  user_full_name: string;
+}
+
+interface LoanReturnItemRow {
+  id: string;
+  due_date: string;
+  book_id: string;
+  loan_id: string;
+  status: string;
+  user_id: string;
+  book_price: number;
+  book_title: string;
+}
+
+interface LoanExtendItemRow {
+  id: string;
+  loan_id: string;
+  book_id: string;
+  due_date: string;
+  status: string;
+  extension_count: number;
+  loan_user_id: string;
+}
+
+function resolveReturnedItemStatus(
+  condition: DamageLevel
+): 'returned' | 'damaged' | 'lost' {
+  if (condition === 'lost') return 'lost';
+  if (condition === 'minor' || condition === 'major') return 'damaged';
+  return 'returned';
+}
+
+function resolveDamageFineType(
+  condition: DamageLevel
+): 'lost' | 'damage_major' | 'damage_minor' {
+  if (condition === 'lost') return 'lost';
+  if (condition === 'major') return 'damage_major';
+  return 'damage_minor';
+}
+
+async function syncReturnFines(
+  item: LoanReturnItemRow,
+  condition: DamageLevel,
+  daysOverdue: number,
+  overdueFine: number,
+  replacementCost: number
+): Promise<void> {
+  if (overdueFine > 0) {
+    const existingOverdue = await queryRows<{ id: string }>`
+      SELECT id
+      FROM public.fines
+      WHERE loan_item_id = ${item.id} AND type = 'overdue'
+      LIMIT 1
+    `;
+
+    if (existingOverdue[0]) {
+      await sql`
+        UPDATE public.fines
+        SET amount = ${overdueFine},
+            days_overdue = ${daysOverdue}
+        WHERE id = ${existingOverdue[0].id}
+          AND status = 'unpaid'
+      `;
+    } else {
+      await sql`
+        INSERT INTO public.fines (loan_item_id, user_id, type, amount, days_overdue, status, created_at)
+        VALUES (${item.id}, ${item.user_id}, 'overdue', ${overdueFine}, ${daysOverdue}, 'unpaid', now())
+      `;
+    }
+  }
+
+  if (replacementCost > 0) {
+    const fineType = resolveDamageFineType(condition);
+    await sql`
+      INSERT INTO public.fines (loan_item_id, user_id, type, amount, status, created_at)
+      VALUES (${item.id}, ${item.user_id}, ${fineType}, ${replacementCost}, 'unpaid', now())
+    `;
+  }
+}
+
+async function notifyNextWaitlistMember(
+  bookId: string,
+  bookTitle: string
+): Promise<void> {
+  const waitlist = await queryRows<{ id: string; user_id: string }>`
+    SELECT id, user_id
+    FROM public.waitlist
+    WHERE book_id = ${bookId} AND status = 'waiting'
+    ORDER BY position ASC
+    LIMIT 1
+  `;
+
+  const nextInQueue = waitlist[0];
+  if (!nextInQueue) return;
+
+  await sql`
+    UPDATE public.waitlist
+    SET status = 'notified'
+    WHERE id = ${nextInQueue.id}
+  `;
+
+  await sql`
+    INSERT INTO public.notifications (user_id, type, title, message, related_id, related_type, created_at)
+    VALUES (
+      ${nextInQueue.user_id},
+      'waitlist_available',
+      'Buku Dalam Antrean Anda Tersedia!',
+      ${`Buku "${bookTitle}" yang Anda tunggu telah tersedia kembali di perpustakaan.`},
+      ${bookId},
+      'book',
+      now()
+    )
+  `;
+}
 
 export async function verifyPickupAndCreateLoan(pickupCode: string) {
-  const { profile } = await getCurrentUser();
-  if (!profile || profile.role !== 'admin') {
-    return { success: false, error: 'Hanya pustakawan/admin yang dapat memverifikasi pengambilan buku.' };
+  const auth = await requireAdmin();
+  if (!auth.ok) return { success: false, error: auth.error };
+
+  const parsed = pickupPassSchema.safeParse({ pickupCode });
+  if (!parsed.success) {
+    return {
+      success: false,
+      error: parsed.error.issues[0]?.message || 'Kode pickup tidak valid.',
+    };
   }
 
-  const code = pickupCode.trim().toUpperCase();
-  if (!code) {
-    return { success: false, error: 'Kode pickup tidak boleh kosong.' };
-  }
+  const code = parsed.data.pickupCode;
 
   try {
-    // 1. Cari pickup pass
-    const passRows = await sql`
-      SELECT p.*, r.user_id, r.request_number, prof.full_name as user_full_name
+    const passRows = await queryRows<PickupPassRow>`
+      SELECT p.id, p.request_id, p.status, p.expires_at, r.user_id, r.request_number, prof.full_name AS user_full_name
       FROM public.pickup_passes p
       JOIN public.loan_requests r ON r.id = p.request_id
       JOIN public.profiles prof ON prof.id = r.user_id
@@ -28,70 +163,75 @@ export async function verifyPickupAndCreateLoan(pickupCode: string) {
       LIMIT 1
     `;
 
-    if (!passRows || passRows.length === 0) {
-      return { success: false, error: 'Kode pickup tidak ditemukan. Harap periksa kembali 6 digit kode peminjam.' };
+    const pass = passRows[0];
+    if (!pass) {
+      return {
+        success: false,
+        error: 'Kode pickup tidak ditemukan. Harap periksa kembali kode peminjam.',
+      };
     }
 
-    const pass = passRows[0];
-
     if (pass.status !== 'active') {
-      return { success: false, error: `Kode pickup ini sudah tidak aktif (Status: ${pass.status}).` };
+      return {
+        success: false,
+        error: `Kode pickup ini sudah tidak aktif (Status: ${pass.status}).`,
+      };
     }
 
     if (new Date(pass.expires_at) < new Date()) {
-      return { success: false, error: 'Batas waktu pengambilan untuk pass ini telah kedaluwarsa.' };
+      return {
+        success: false,
+        error: 'Batas waktu pengambilan untuk pass ini telah kedaluwarsa.',
+      };
     }
 
-    // 2. Buat record Loans
-    const loanRows = await sql`
-      INSERT INTO public.loans (request_id, user_id, status, created_at, updated_at)
-      VALUES (${pass.request_id}, ${pass.user_id}, 'active', now(), now())
+    // Klaim pass secara atomik agar scan ganda tidak membuat dua loan
+    const claimedPass = await queryRows<{ id: string }>`
+      UPDATE public.pickup_passes
+      SET status = 'used', used_at = now()
+      WHERE id = ${pass.id} AND status = 'active'
+      RETURNING id
+    `;
+
+    if (claimedPass.length === 0) {
+      return {
+        success: false,
+        error: 'Kode pickup ini baru saja diproses oleh petugas lain.',
+      };
+    }
+
+    const loanRows = await queryRows<{ id: string }>`
+      INSERT INTO public.loans (request_id, user_id, status, created_at)
+      VALUES (${pass.request_id}, ${pass.user_id}, 'active', now())
       RETURNING id
     `;
 
     const newLoan = loanRows[0];
-
-    // 3. Masukkan item-item yang approved ke loan_items (due_date default H+14)
-    const approvedItems = await sql`
-      SELECT book_id
-      FROM public.loan_request_items
-      WHERE request_id = ${pass.request_id} AND status = 'approved'
-    `;
-
     const dueDate = new Date();
-    dueDate.setDate(dueDate.getDate() + 14);
+    dueDate.setDate(dueDate.getDate() + CIRCULATION_RULES.LOAN_DURATION_DAYS);
 
-    for (const item of approvedItems as { book_id: string }[]) {
-      await sql`
-        INSERT INTO public.loan_items (
-          loan_id,
-          book_id,
-          due_date,
-          status,
-          damage_level,
-          replacement_cost,
-          extension_count,
-          created_at,
-          updated_at
-        ) VALUES (
-          ${newLoan.id},
-          ${item.book_id},
-          ${dueDate.toISOString()},
-          'borrowed',
-          'none',
-          0,
-          0,
-          now(),
-          now()
-        )
-      `;
-    }
-
-    // 4. Update status pass menjadi 'used' dan request menjadi 'completed'
+    // Batch insert semua item yang disetujui dalam 1 query SQL (tanpa await dalam loop)
     await sql`
-      UPDATE public.pickup_passes
-      SET status = 'used', used_at = now()
-      WHERE id = ${pass.id}
+      INSERT INTO public.loan_items (
+        loan_id,
+        book_id,
+        due_date,
+        status,
+        damage_level,
+        replacement_cost,
+        extension_count
+      )
+      SELECT
+        ${newLoan.id},
+        lri.book_id,
+        ${dueDate.toISOString()},
+        'borrowed',
+        'none',
+        0,
+        0
+      FROM public.loan_request_items lri
+      WHERE lri.request_id = ${pass.request_id}
+        AND lri.status = 'approved'
     `;
 
     await sql`
@@ -112,9 +252,14 @@ export async function verifyPickupAndCreateLoan(pickupCode: string) {
       loanId: newLoan.id,
     };
   } catch (err: unknown) {
-    console.error('Error verifying pickup pass:', err);
-    const message = err instanceof Error ? err.message : 'Gagal memproses verifikasi kode pickup.';
-    return { success: false, error: message };
+    return {
+      success: false,
+      error: toSafeActionError(
+        err,
+        'Gagal memproses verifikasi kode pickup.',
+        'verifyPickupAndCreateLoan'
+      ),
+    };
   }
 }
 
@@ -123,146 +268,127 @@ export async function returnLoanItem(
   itemId: string,
   condition: DamageLevel
 ) {
-  const { profile } = await getCurrentUser();
-  if (!profile || profile.role !== 'admin') {
-    return { success: false, error: 'Hanya pustakawan/admin yang dapat memproses pengembalian buku.' };
+  const auth = await requireAdmin();
+  if (!auth.ok) return { success: false, error: auth.error };
+
+  const loanIdCheck = uuidSchema.safeParse(loanId);
+  const itemCheck = returnItemSchema.safeParse({
+    loanItemId: itemId,
+    damageLevel: condition,
+  });
+  if (!loanIdCheck.success || !itemCheck.success) {
+    return { success: false, error: 'Parameter pengembalian buku tidak valid.' };
   }
 
   try {
-    // 1. Ambil detail loan_item, buku, dan peminjam
-    const rows = await sql`
-      SELECT 
+    const rows = await queryRows<LoanReturnItemRow>`
+      SELECT
         li.id,
         li.due_date,
         li.book_id,
         li.loan_id,
+        li.status,
         l.user_id,
-        b.price as book_price,
-        b.title as book_title,
-        b.available_stock,
-        b.total_stock
+        b.price AS book_price,
+        b.title AS book_title
       FROM public.loan_items li
       JOIN public.loans l ON l.id = li.loan_id
       JOIN public.books b ON b.id = li.book_id
-      WHERE li.id = ${itemId}
+      WHERE li.id = ${itemCheck.data.loanItemId}
+        AND li.loan_id = ${loanIdCheck.data}
       LIMIT 1
     `;
 
-    if (!rows || rows.length === 0) {
+    const item = rows[0];
+    if (!item) {
       return { success: false, error: 'Item peminjaman tidak ditemukan.' };
     }
 
-    const item = rows[0];
+    if (item.status !== 'borrowed' && item.status !== 'overdue') {
+      return {
+        success: false,
+        error: 'Buku ini sudah diproses pengembaliannya sebelumnya.',
+      };
+    }
+
     const now = new Date();
+    const { daysOverdue, fineAmount: overdueFine } = calculateOverdueFine(
+      item.due_date,
+      now
+    );
+    const replacementCost = calculateDamageReplacementCost(
+      Number(item.book_price),
+      itemCheck.data.damageLevel
+    );
+    const newStatus = resolveReturnedItemStatus(itemCheck.data.damageLevel);
 
-    // 2. Hitung Denda Keterlambatan
-    const { daysOverdue, fineAmount: overdueFine } = calculateOverdueFine(item.due_date, now);
-
-    // 3. Hitung Biaya Kerusakan / Kehilangan
-    const replacementCost = calculateDamageReplacementCost(item.book_price, condition);
-
-    // 4. Tentukan status baru item
-    let newStatus: 'returned' | 'damaged' | 'lost' = 'returned';
-    if (condition === 'lost') newStatus = 'lost';
-    else if (condition === 'minor' || condition === 'major') newStatus = 'damaged';
-
-    // 5. Update data loan_items
-    await sql`
+    // Klaim pengembalian secara atomik agar klik ganda tidak mendobel stok/denda
+    const updatedItem = await queryRows<{ id: string }>`
       UPDATE public.loan_items
       SET status = ${newStatus},
           returned_at = now(),
-          damage_level = ${condition},
-          replacement_cost = ${replacementCost},
-          updated_at = now()
-      WHERE id = ${itemId}
+          damage_level = ${itemCheck.data.damageLevel},
+          replacement_cost = ${replacementCost}
+      WHERE id = ${item.id}
+        AND loan_id = ${loanIdCheck.data}
+        AND status IN ('borrowed', 'overdue')
+      RETURNING id
     `;
 
-    // 6. Buat tagihan Denda Keterlambatan jika ada
-    if (overdueFine > 0) {
-      await sql`
-        INSERT INTO public.fines (loan_item_id, user_id, type, amount, days_overdue, status, created_at)
-        VALUES (${itemId}, ${item.user_id}, 'overdue', ${overdueFine}, ${daysOverdue}, 'unpaid', now())
-      `;
+    if (updatedItem.length === 0) {
+      return {
+        success: false,
+        error: 'Pengembalian buku ini sudah diproses sebelumnya.',
+      };
     }
 
-    // 7. Buat tagihan Biaya Fisik jika rusak/hilang
-    if (replacementCost > 0) {
-      const fineType =
-        condition === 'lost'
-          ? 'lost'
-          : condition === 'major'
-          ? 'damage_major'
-          : 'damage_minor';
+    await syncReturnFines(
+      item,
+      itemCheck.data.damageLevel,
+      daysOverdue,
+      overdueFine,
+      replacementCost
+    );
 
-      await sql`
-        INSERT INTO public.fines (loan_item_id, user_id, type, amount, status, created_at)
-        VALUES (${itemId}, ${item.user_id}, ${fineType}, ${replacementCost}, 'unpaid', now())
-      `;
-    }
-
-    // 8. Update stok inventori buku
-    if (condition === 'lost' || condition === 'major') {
+    if (
+      itemCheck.data.damageLevel === 'lost' ||
+      itemCheck.data.damageLevel === 'major'
+    ) {
       await sql`
         UPDATE public.books
         SET total_stock = GREATEST(0, total_stock - 1),
+            available_stock = LEAST(GREATEST(0, total_stock - 1), available_stock),
             updated_at = now()
         WHERE id = ${item.book_id}
       `;
     } else {
       await sql`
         UPDATE public.books
-        SET available_stock = available_stock + 1,
+        SET available_stock = LEAST(total_stock, available_stock + 1),
             updated_at = now()
         WHERE id = ${item.book_id}
       `;
+      await notifyNextWaitlistMember(item.book_id, item.book_title);
     }
 
-    // 9. Cek Waitlist Antrean
-    const waitlist = await sql`
-      SELECT id, user_id
-      FROM public.waitlist
-      WHERE book_id = ${item.book_id} AND status = 'waiting'
-      ORDER BY position ASC
-      LIMIT 1
-    `;
-
-    if (waitlist.length > 0) {
-      await sql`
-        UPDATE public.waitlist
-        SET status = 'notified', updated_at = now()
-        WHERE id = ${waitlist[0].id}
-      `;
-
-      await sql`
-        INSERT INTO public.notifications (user_id, type, title, message, related_id, related_type, created_at)
-        VALUES (
-          ${waitlist[0].user_id},
-          'waitlist_available',
-          'Buku Dalam Antrean Anda Tersedia!',
-          ${'Buku "' + item.book_title + '" yang Anda tunggu telah tersedia kembali di perpustakaan.'},
-          ${item.book_id},
-          'book',
-          now()
-        )
-      `;
-    }
-
-    // 10. Cek apakah seluruh item dalam pinjaman ini sudah selesai
-    const remaining = await sql`
+    // Periksa apakah masih ada item yang borrowed ATAU overdue
+    const remaining = await queryRows<{ id: string }>`
       SELECT id
       FROM public.loan_items
-      WHERE loan_id = ${loanId} AND status = 'borrowed'
+      WHERE loan_id = ${loanIdCheck.data}
+        AND status IN ('borrowed', 'overdue')
+      LIMIT 1
     `;
 
     if (remaining.length === 0) {
       await sql`
         UPDATE public.loans
-        SET status = 'completed', updated_at = now()
-        WHERE id = ${loanId}
+        SET status = 'completed'
+        WHERE id = ${loanIdCheck.data}
       `;
     }
 
-    revalidatePath(`/admin/loans/${loanId}`);
+    revalidatePath(`/admin/loans/${loanIdCheck.data}`);
     revalidatePath('/admin/loans');
     revalidatePath('/admin/fines');
     revalidatePath('/admin/reports');
@@ -272,78 +398,101 @@ export async function returnLoanItem(
 
     return { success: true };
   } catch (err: unknown) {
-    console.error('Error returning loan item:', err);
-    const message = err instanceof Error ? err.message : 'Gagal memproses pengembalian buku.';
-    return { success: false, error: message };
+    return {
+      success: false,
+      error: toSafeActionError(
+        err,
+        'Gagal memproses pengembalian buku.',
+        'returnLoanItem'
+      ),
+    };
   }
 }
 
 export async function extendLoanItem(itemId: string) {
-  const { user, profile } = await getCurrentUser();
-  if (!user) {
-    return { success: false, error: 'Silakan masuk terlebih dahulu.' };
+  const auth = await requireAuth();
+  if (!auth.ok) return { success: false, error: auth.error };
+
+  const parsed = extendLoanSchema.safeParse({ loanItemId: itemId });
+  if (!parsed.success) {
+    return { success: false, error: 'ID item peminjaman tidak valid.' };
   }
 
   try {
-    const rows = await sql`
-      SELECT li.*, l.user_id as loan_user_id
+    const rows = await queryRows<LoanExtendItemRow>`
+      SELECT li.id, li.loan_id, li.book_id, li.due_date, li.status, li.extension_count, l.user_id AS loan_user_id
       FROM public.loan_items li
       JOIN public.loans l ON l.id = li.loan_id
-      WHERE li.id = ${itemId}
+      WHERE li.id = ${parsed.data.loanItemId}
       LIMIT 1
     `;
 
-    if (!rows || rows.length === 0) {
+    const item = rows[0];
+    if (!item) {
       return { success: false, error: 'Item peminjaman tidak ditemukan.' };
     }
 
-    const item = rows[0];
-
-    if (item.loan_user_id !== user.id && profile?.role !== 'admin') {
-      return { success: false, error: 'Anda tidak memiliki akses untuk memperpanjang buku ini.' };
-    }
-
-    // 1. Validasi batas maksimal perpanjangan (maks 1x)
-    if (item.extension_count >= 1) {
+    if (item.loan_user_id !== auth.user.id && auth.profile.role !== 'admin') {
       return {
         success: false,
-        error: 'Buku ini sudah pernah diperpanjang 1 kali (batas maksimal perpanjangan).',
+        error: 'Anda tidak memiliki akses untuk memperpanjang buku ini.',
       };
     }
 
-    // 2. Validasi apakah sudah overdue
-    const isOverdue = new Date(item.due_date) < new Date();
-    if (isOverdue) {
+    if (item.status !== 'borrowed') {
       return {
         success: false,
-        error: 'Buku yang sudah melewati batas waktu (overdue) tidak dapat diperpanjang secara mandiri. Harap kembalikan ke loket.',
+        error: 'Hanya buku berstatus sedang dipinjam yang dapat diperpanjang.',
       };
     }
 
-    // 3. Cek waitlist
-    const waitlist = await sql`
-      SELECT id FROM public.waitlist WHERE book_id = ${item.book_id} AND status = 'waiting' LIMIT 1
+    if (item.extension_count >= CIRCULATION_RULES.MAX_EXTENSIONS) {
+      return {
+        success: false,
+        error: `Buku ini sudah mencapai batas maksimal perpanjangan (${CIRCULATION_RULES.MAX_EXTENSIONS} kali).`,
+      };
+    }
+
+    if (new Date(item.due_date) < new Date()) {
+      return {
+        success: false,
+        error: 'Buku yang sudah melewati batas waktu tidak dapat diperpanjang secara mandiri. Harap kembalikan ke loket.',
+      };
+    }
+
+    const waitlist = await queryRows<{ id: string }>`
+      SELECT id FROM public.waitlist
+      WHERE book_id = ${item.book_id} AND status = 'waiting'
+      LIMIT 1
     `;
 
     if (waitlist.length > 0) {
       return {
         success: false,
-        error: 'Perpanjangan tidak dapat dilakukan karena terdapat anggota lain dalam daftar antrean buku ini.',
+        error: 'Perpanjangan tidak dapat dilakukan karena terdapat anggota lain dalam antrean buku ini.',
       };
     }
 
-    // 4. Auto-approve: Tambah 7 hari dari due_date saat ini
     const oldDue = new Date(item.due_date);
     const newDue = new Date(oldDue);
-    newDue.setDate(newDue.getDate() + 7);
+    newDue.setDate(newDue.getDate() + CIRCULATION_RULES.EXTENSION_DAYS);
 
-    await sql`
+    const updated = await queryRows<{ id: string }>`
       UPDATE public.loan_items
       SET due_date = ${newDue.toISOString()},
-          extension_count = ${item.extension_count + 1},
-          updated_at = now()
-      WHERE id = ${itemId}
+          extension_count = extension_count + 1
+      WHERE id = ${item.id}
+        AND status = 'borrowed'
+        AND extension_count < ${CIRCULATION_RULES.MAX_EXTENSIONS}
+      RETURNING id
     `;
+
+    if (updated.length === 0) {
+      return {
+        success: false,
+        error: 'Buku ini sudah diperpanjang atau statusnya telah berubah.',
+      };
+    }
 
     await sql`
       INSERT INTO public.loan_extensions (
@@ -353,9 +502,9 @@ export async function extendLoanItem(itemId: string) {
         old_due_date,
         new_due_date,
         processed_at,
-        created_at
+        requested_at
       ) VALUES (
-        ${itemId},
+        ${item.id},
         ${item.loan_user_id},
         'auto_approved',
         ${oldDue.toISOString()},
@@ -374,9 +523,13 @@ export async function extendLoanItem(itemId: string) {
       newDueDate: newDue.toISOString(),
     };
   } catch (err: unknown) {
-    console.error('Error extending loan item:', err);
-    const message = err instanceof Error ? err.message : 'Gagal memproses perpanjangan buku.';
-    return { success: false, error: message };
+    return {
+      success: false,
+      error: toSafeActionError(
+        err,
+        'Gagal memproses perpanjangan buku.',
+        'extendLoanItem'
+      ),
+    };
   }
 }
-

@@ -10,34 +10,40 @@ import { PageHeader } from '@/components/shared/PageHeader';
 import { StatusBadge } from '@/components/shared/StatusBadge';
 import { PickupPass } from '@/components/requests/PickupPass';
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
+import { AlertBanner } from '@/components/shared/AlertBanner';
 import { formatDateTime } from '@/lib/utils';
 import { cancelLoanRequest } from '@/app/actions/requests';
 
 interface RequestDetailClientProps {
-  request: LoanRequestWithDetails;
+  readonly request: LoanRequestWithDetails;
 }
 
-export function RequestDetailClient({ request }: RequestDetailClientProps) {
+export function RequestDetailClient({
+  request,
+}: Readonly<RequestDetailClientProps>) {
   const router = useRouter();
   const [isCancelModalOpen, setIsCancelModalOpen] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const canCancel = request.status === 'pending' || request.status === 'approved';
 
   const handleCancelRequest = async () => {
     setIsLoading(true);
+    setErrorMsg(null);
     try {
       const res = await cancelLoanRequest(request.id);
       if (!res.success) {
-        alert(res.error || 'Gagal membatalkan pengajuan.');
+        setErrorMsg(res.error || 'Gagal membatalkan pengajuan.');
+        setIsCancelModalOpen(false);
         return;
       }
 
       setIsCancelModalOpen(false);
       router.refresh();
-    } catch (err) {
-      console.error('Error cancelling request:', err);
-      alert('Gagal membatalkan pengajuan.');
+    } catch {
+      setErrorMsg('Gagal membatalkan pengajuan.');
+      setIsCancelModalOpen(false);
     } finally {
       setIsLoading(false);
     }
@@ -67,6 +73,8 @@ export function RequestDetailClient({ request }: RequestDetailClientProps) {
           )
         }
       />
+
+      {errorMsg && <AlertBanner type="error" message={errorMsg} />}
 
       {/* Jika Status Approved & Memiliki Pass, tampilkan Kartu QR */}
       {request.status === 'approved' && request.pass && (

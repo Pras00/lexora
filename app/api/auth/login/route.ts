@@ -1,116 +1,113 @@
 import { NextResponse, type NextRequest } from 'next/server';
-import { DEMO_ACCOUNTS, SESSION_COOKIE_NAME, SessionPayload } from '@/lib/auth';
-import { sql } from '@/lib/db/neon';
-import { UserRole } from '@/types';
+import {
+  SESSION_COOKIE_NAME,
+  getSessionCookieOptions,
+  signSessionToken,
+  type SessionPayload,
+} from '@/lib/auth';
+import { queryRows } from '@/lib/db/neon';
+import { loginSchema } from '@/lib/validations/auth.schema';
+import type { UserRole, UserStatus } from '@/types';
+
+interface LoginUserRow {
+  id: string;
+  email: string;
+  role: UserRole;
+  full_name: string;
+  member_number: string;
+  status: UserStatus;
+}
 
 export async function POST(request: NextRequest) {
   try {
-    const body = await request.json();
-    const { email, password } = body;
+    const body: unknown = await request.json();
+    const validated = loginSchema.safeParse(body);
 
-    if (!email || !password) {
+    if (!validated.success) {
       return NextResponse.json(
-        { success: false, error: 'Email dan kata sandi wajib diisi.' },
+        {
+          success: false,
+          error: validated.error.issues[0]?.message || 'Email dan kata sandi wajib diisi.',
+        },
         { status: 400 }
       );
     }
 
-    const trimmedEmail = String(email).trim().toLowerCase();
+    const trimmedEmail = validated.data.email.trim().toLowerCase();
+    const { password } = validated.data;
 
-    // 1. Autentikasi via NeonDB (PostgreSQL)
-    if (process.env.DATABASE_URL) {
-      try {
-        const rows = await sql`
-          SELECT id, email, role, full_name, member_number
-          FROM public.profiles
-          WHERE email = ${trimmedEmail}
-            AND (
-              password_hash = crypt(${password}, password_hash)
-              OR password_hash = ${password}
-            )
-          LIMIT 1
-        `;
-
-        if (rows && rows.length > 0) {
-          const user = rows[0] as unknown as {
-            id: string;
-            email: string;
-            role: UserRole;
-            full_name: string;
-            member_number: string;
-          };
-
-          const payload: SessionPayload = {
-            id: user.id,
-            email: user.email,
-            role: user.role,
-            full_name: user.full_name,
-            member_number: user.member_number,
-          };
-
-          const redirectPath =
-            payload.role === 'admin' ? '/admin/dashboard' : '/dashboard';
-
-          const res = NextResponse.json({
-            success: true,
-            redirectPath,
-          });
-
-          res.cookies.set(SESSION_COOKIE_NAME, JSON.stringify(payload), {
-            httpOnly: true,
-            secure: process.env.NODE_ENV === 'production',
-            sameSite: 'lax',
-            path: '/',
-            maxAge: 60 * 60 * 24 * 7, // 7 hari
-          });
-
-          return res;
-        }
-      } catch (err) {
-        console.warn('NeonDB auth query error, mengevaluasi fallback demo:', err);
-      }
+    if (!process.env.DATABASE_URL) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: 'Layanan database autentikasi belum tersedia.',
+        },
+        { status: 503 }
+      );
     }
 
-    // 2. Fallback untuk Akun Demo (In-Memory)
-    const demoAccount = DEMO_ACCOUNTS[trimmedEmail];
-    if (demoAccount && demoAccount.passwords.includes(password)) {
-      const payload: SessionPayload = {
-        id: demoAccount.user.id,
-        email: demoAccount.user.email ?? trimmedEmail,
-        role: demoAccount.profile.role,
-        full_name: demoAccount.profile.full_name,
-        member_number: demoAccount.profile.member_number,
-      };
+    // Autentikasi ketat melalui PostgreSQL pgcrypto (tanpa fallback plaintext!)
+    const rows = await queryRows<LoginUserRow>`
+      SELECT id, email, role, full_name, member_number, status
+      FROM public.profiles
+      WHERE email = ${trimmedEmail}
+        AND password_hash IS NOT NULL
+        AND password_hash = crypt(${password}, password_hash)
+      LIMIT 1
+    `;
 
-      const redirectPath =
-        payload.role === 'admin' ? '/admin/dashboard' : '/dashboard';
-
-      const res = NextResponse.json({
-        success: true,
-        redirectPath,
-      });
-
-      res.cookies.set(SESSION_COOKIE_NAME, JSON.stringify(payload), {
-        httpOnly: true,
-        secure: process.env.NODE_ENV === 'production',
-        sameSite: 'lax',
-        path: '/',
-        maxAge: 60 * 60 * 24 * 7, // 7 hari
-      });
-
-      return res;
+    const user = rows[0];
+    if (!user) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: 'Email atau kata sandi yang Anda masukkan salah.',
+        },
+        { status: 401 }
+      );
     }
 
-    // 3. Kredensial tidak cocok
-    return NextResponse.json(
-      {
-        success: false,
-        error: 'Email atau kata sandi yang Anda masukkan salah.',
-      },
-      { status: 401 }
-    );
+    if (user.status === 'blocked') {
+      return NextResponse.json(
+        {
+          success: false,
+          error: 'Akun Anda sedang diblokir. Silakan hubungi pustakawan di loket sirkulasi.',
+        },
+        { status: 403 }
+      );
+    }
+
+    const payload: SessionPayload = {
+      id: user.id,
+      email: user.email,
+      role: user.role,
+      full_name: user.full_name,
+      member_number: user.member_number,
+    };
+
+    const signedToken = await signSessionToken(payload);
+    if (!signedToken) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: 'Konfigurasi keamanan sesi server belum siap. Hubungi administrator.',
+        },
+        { status: 500 }
+      );
+    }
+
+    const redirectPath =
+      payload.role === 'admin' ? '/admin/dashboard' : '/dashboard';
+
+    const res = NextResponse.json({
+      success: true,
+      redirectPath,
+    });
+
+    res.cookies.set(SESSION_COOKIE_NAME, signedToken, getSessionCookieOptions());
+    return res;
   } catch (error) {
-    console.error('Unhandled login error:', error);
+    console.error('[Lexora Auth] Unhandled login error:', error);
     return NextResponse.json(
       {
         success: false,

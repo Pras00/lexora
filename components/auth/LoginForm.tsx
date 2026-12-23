@@ -1,21 +1,76 @@
 'use client';
 
 import { useState } from 'react';
-import { useForm } from 'react-hook-form';
+import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useSearchParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import {
-  LogIn,
-  Lock,
-  Mail,
   AlertCircle,
+  Check,
   Eye,
   EyeOff,
-  UserCheck,
+  Loader2,
   ShieldCheck,
+  UserCheck,
 } from 'lucide-react';
-import { loginSchema, LoginInput } from '@/lib/validations/auth.schema';
+import { loginSchema, type LoginInput } from '@/lib/validations/auth.schema';
+
+type DemoRole = 'admin' | 'member';
+
+interface DemoAccountPreview {
+  label: string;
+  email: string;
+  key: string;
+}
+
+const IS_DEMO_UI_ENABLED =
+  process.env.NODE_ENV !== 'production' &&
+  process.env.NEXT_PUBLIC_ENABLE_DEMO_AUTH === 'true';
+
+const DEMO_USERS: Record<DemoRole, DemoAccountPreview> = {
+  admin: {
+    label: 'Pustakawan',
+    email: process.env.NEXT_PUBLIC_DEMO_ADMIN_EMAIL || 'admin@lexora.id',
+    key: process.env.NEXT_PUBLIC_DEMO_ADMIN_KEY || '',
+  },
+  member: {
+    label: 'Anggota',
+    email: process.env.NEXT_PUBLIC_DEMO_MEMBER_EMAIL || 'member@lexora.id',
+    key: process.env.NEXT_PUBLIC_DEMO_MEMBER_KEY || '',
+  },
+};
+
+function resolveActiveDemo(
+  email?: string,
+  secret?: string
+): DemoRole | null {
+  if (!IS_DEMO_UI_ENABLED) return null;
+  if (
+    DEMO_USERS.admin.key &&
+    email === DEMO_USERS.admin.email &&
+    secret === DEMO_USERS.admin.key
+  ) {
+    return 'admin';
+  }
+  if (
+    DEMO_USERS.member.key &&
+    email === DEMO_USERS.member.email &&
+    secret === DEMO_USERS.member.key
+  ) {
+    return 'member';
+  }
+  return null;
+}
+
+function getSafeRedirectPath(rawPath: string | null): string | null {
+  if (!rawPath) return null;
+  // Tolak protocol-relative (//), backslash (/\), atau karakter kontrol
+  if (!/^\/(?![/\\])[\w\-./?=&%]+$/.test(rawPath)) {
+    return null;
+  }
+  return rawPath;
+}
 
 export function LoginForm() {
   const router = useRouter();
@@ -29,10 +84,18 @@ export function LoginForm() {
     register,
     handleSubmit,
     setValue,
+    setFocus,
+    control,
     formState: { errors },
   } = useForm<LoginInput>({
     resolver: zodResolver(loginSchema),
   });
+
+  const watchedEmail = useWatch({ control, name: 'email' });
+  const watchedPassword = useWatch({ control, name: 'password' });
+  const activeDemo = resolveActiveDemo(watchedEmail, watchedPassword);
+  const hasConfiguredDemoKeys =
+    IS_DEMO_UI_ENABLED && Boolean(DEMO_USERS.admin.key || DEMO_USERS.member.key);
 
   const onSubmit = async (values: LoginInput) => {
     setIsLoading(true);
@@ -54,148 +117,200 @@ export function LoginForm() {
 
       if (!response.ok || !result.success) {
         setErrorMsg(
-          result.error || 'Email atau kata sandi yang Anda masukkan salah.'
+          result.error || 'Email atau kata sandi tidak cocok. Silakan periksa kembali.'
         );
         setIsLoading(false);
         return;
       }
 
-      // Berhasil autentikasi, navigasikan ke URL tujuan
-      const targetUrl = redirectTo || result.redirectPath || '/dashboard';
+      const safeRedirect = getSafeRedirectPath(redirectTo);
+      const targetUrl = safeRedirect || result.redirectPath || '/dashboard';
       router.push(targetUrl);
       router.refresh();
     } catch {
       setErrorMsg(
-        'Gagal menghubungkan ke layanan autentikasi. Silakan periksa koneksi internet Anda.'
+        'Tidak dapat terhubung ke server. Periksa koneksi internet Anda lalu coba lagi.'
       );
       setIsLoading(false);
     }
   };
 
-  const fillDemoAccount = (email: string, pass: string) => {
-    setValue('email', email, { shouldValidate: true });
-    setValue('password', pass, { shouldValidate: true });
+  const fillDemoAccount = (role: DemoRole) => {
+    const account = DEMO_USERS[role];
+    if (!account.key) return;
+    setValue('email', account.email, { shouldValidate: true, shouldDirty: true });
+    setValue('password', account.key, { shouldValidate: true, shouldDirty: true });
+    setErrorMsg(null);
+    setFocus('email');
   };
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)} className="space-y-3">
+    <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-3.5">
       {errorMsg && (
-        <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/50 flex items-start gap-2 text-xs text-rose-600 dark:text-rose-400">
-          <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+        <div
+          role="alert"
+          className="auth-alert-danger p-3.5 rounded-xl flex items-start gap-2.5 text-sm leading-snug"
+        >
+          <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
           <span>{errorMsg}</span>
         </div>
       )}
 
-      {/* Email input */}
+      {/* Alamat Email */}
       <div>
-        <label className="block text-xs font-bold text-foreground mb-1">
-          Alamat Email
+        <label
+          htmlFor="login-email"
+          className="block text-sm font-medium mb-1.5"
+        >
+          Alamat email
         </label>
-        <div className="relative">
-          <Mail className="absolute left-3.5 top-2.5 w-4 h-4 text-muted pointer-events-none" />
-          <input
-            type="email"
-            {...register('email')}
-            placeholder="nama@email.com"
-            className="w-full pl-10 pr-3.5 py-2 text-xs sm:text-sm rounded-xl border border-border bg-surface-secondary text-foreground placeholder:text-muted/60 focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary transition-all"
-          />
-        </div>
+        <input
+          id="login-email"
+          type="email"
+          inputMode="email"
+          autoComplete="email"
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
+          enterKeyHint="next"
+          aria-invalid={Boolean(errors.email)}
+          aria-describedby={errors.email ? 'login-email-error' : undefined}
+          placeholder="nama@email.com"
+          {...register('email')}
+          className="auth-input w-full h-12 px-3.5 rounded-xl text-base sm:text-sm"
+        />
         {errors.email && (
-          <p className="text-[11px] text-rose-500 mt-0.5 font-medium">{errors.email.message}</p>
+          <p
+            id="login-email-error"
+            className="text-xs font-medium mt-1.5 text-rose-700 dark:text-rose-300"
+          >
+            {errors.email.message}
+          </p>
         )}
       </div>
 
-      {/* Password input with eye toggle */}
+      {/* Kata Sandi */}
       <div>
-        <div className="flex items-center justify-between mb-1">
-          <label className="text-xs font-bold text-foreground">
-            Kata Sandi
+        <div className="flex items-center justify-between gap-2 mb-1.5">
+          <label htmlFor="login-password" className="text-sm font-medium">
+            Kata sandi
           </label>
           <Link
             href="/forgot-password"
-            className="text-xs font-semibold text-primary hover:underline"
+            className="text-xs font-semibold auth-accent-link hover:underline py-0.5 rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-lib-cobalt"
           >
             Lupa sandi?
           </Link>
         </div>
         <div className="relative">
-          <Lock className="absolute left-3.5 top-2.5 w-4 h-4 text-muted pointer-events-none" />
           <input
+            id="login-password"
             type={showPassword ? 'text' : 'password'}
+            autoComplete="current-password"
+            enterKeyHint="go"
+            aria-invalid={Boolean(errors.password)}
+            aria-describedby={errors.password ? 'login-password-error' : undefined}
+            placeholder="Masukkan kata sandi"
             {...register('password')}
-            placeholder="••••••••"
-            className="w-full pl-10 pr-10 py-2 text-xs sm:text-sm rounded-xl border border-border bg-surface-secondary text-foreground placeholder:text-muted/60 focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary transition-all"
+            className="auth-input w-full h-12 pl-3.5 pr-12 rounded-xl text-base sm:text-sm"
           />
           <button
             type="button"
-            onClick={() => setShowPassword(!showPassword)}
-            className="absolute right-3 top-2 text-muted hover:text-foreground transition-colors cursor-pointer"
-            title={showPassword ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'}
+            onClick={() => setShowPassword((prev) => !prev)}
+            aria-label={showPassword ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'}
+            aria-pressed={showPassword}
+            className="absolute right-0.5 top-1/2 -translate-y-1/2 w-11 h-11 flex items-center justify-center rounded-lg auth-muted hover:text-lib-ink dark:hover:text-lib-paper transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-lib-cobalt"
           >
             {showPassword ? (
-              <EyeOff className="w-4 h-4" />
+              <EyeOff className="w-4 h-4" aria-hidden="true" />
             ) : (
-              <Eye className="w-4 h-4" />
+              <Eye className="w-4 h-4" aria-hidden="true" />
             )}
           </button>
         </div>
         {errors.password && (
-          <p className="text-[11px] text-rose-500 mt-0.5 font-medium">{errors.password.message}</p>
+          <p
+            id="login-password-error"
+            className="text-xs font-medium mt-1.5 text-rose-700 dark:text-rose-300"
+          >
+            {errors.password.message}
+          </p>
         )}
       </div>
 
-      {/* Submit Button */}
+      {/* Tombol Masuk */}
       <button
         type="submit"
         disabled={isLoading}
-        className="w-full mt-1 flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-primary hover:bg-primary-hover text-white text-xs sm:text-sm font-bold transition-all shadow-xs hover:shadow-sm active:scale-95 disabled:opacity-60 cursor-pointer"
+        className="auth-btn-primary w-full h-12 mt-1 inline-flex items-center justify-center gap-2 rounded-xl text-sm font-bold disabled:opacity-65 cursor-pointer"
       >
         {isLoading ? (
-          <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
-        ) : (
           <>
-            <LogIn className="w-4 h-4" />
-            <span>Masuk ke Akun</span>
+            <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+            <span>Memproses...</span>
           </>
+        ) : (
+          <span>Masuk</span>
         )}
       </button>
 
-      {/* Demo Account Quick Pick */}
-      <div className="pt-2.5 border-t border-border">
-        <div className="flex items-center justify-between mb-1.5">
-          <span className="text-[11px] font-semibold text-muted">Akses Cepat Akun Demo:</span>
-          <span className="text-[10px] text-muted">Klik untuk isi otomatis</span>
-        </div>
-        <div className="grid grid-cols-2 gap-2">
-          <button
-            type="button"
-            onClick={() => fillDemoAccount('admin@lexora.id', 'admin12345')}
-            className="px-2.5 py-1.5 rounded-xl border border-border hover:border-primary/50 bg-surface-secondary/50 hover:bg-surface-secondary text-left transition-all cursor-pointer group"
-          >
-            <div className="flex items-center gap-1.5 text-primary text-xs font-bold">
-              <ShieldCheck className="w-3.5 h-3.5" />
-              <span>Pustakawan</span>
-            </div>
-            <p className="text-[10px] text-muted font-mono truncate mt-0.5 group-hover:text-foreground transition-colors">
-              admin@lexora.id
-            </p>
-          </button>
+      {/* Mode Pratinjau Lokal (Nonaktif otomatis di production, tanpa kredensial hardcoded) */}
+      {hasConfiguredDemoKeys && (
+        <div className="pt-3.5 mt-3.5 border-t auth-rule space-y-2">
+          <div className="flex items-center justify-between gap-2 text-xs">
+            <span className="font-semibold auth-muted">
+              Mode pratinjau lokal · Akun demo
+            </span>
+            <span className="auth-muted">Ketuk untuk isi</span>
+          </div>
 
-          <button
-            type="button"
-            onClick={() => fillDemoAccount('member@lexora.id', 'member12345')}
-            className="px-2.5 py-1.5 rounded-xl border border-border hover:border-emerald-500/50 bg-surface-secondary/50 hover:bg-surface-secondary text-left transition-all cursor-pointer group"
-          >
-            <div className="flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400 text-xs font-bold">
-              <UserCheck className="w-3.5 h-3.5" />
-              <span>Anggota</span>
-            </div>
-            <p className="text-[10px] text-muted font-mono truncate mt-0.5 group-hover:text-foreground transition-colors">
-              member@lexora.id
-            </p>
-          </button>
+          <div className="grid grid-cols-2 gap-2.5">
+            {(['admin', 'member'] as const).map((role) => {
+              const account = DEMO_USERS[role];
+              if (!account.key) return null;
+              const isActive = activeDemo === role;
+              const Icon = role === 'admin' ? ShieldCheck : UserCheck;
+
+              return (
+                <button
+                  key={role}
+                  type="button"
+                  data-active={isActive}
+                  onClick={() => fillDemoAccount(role)}
+                  className="auth-demo-btn min-h-12 px-3 py-2 rounded-xl text-left cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-lib-cobalt"
+                >
+                  <div className="flex items-center justify-between gap-1.5">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-bold">
+                      <Icon
+                        className={`w-3.5 h-3.5 shrink-0 transition-colors ${
+                          isActive ? 'auth-accent-link' : 'auth-muted'
+                        }`}
+                        aria-hidden="true"
+                      />
+                      <span>{account.label}</span>
+                    </span>
+                    {isActive && (
+                      <Check
+                        className="w-3.5 h-3.5 auth-accent-link shrink-0"
+                        aria-hidden="true"
+                      />
+                    )}
+                  </div>
+                  <p className="text-[11px] auth-muted truncate mt-0.5">
+                    {account.email}
+                  </p>
+                </button>
+              );
+            })}
+          </div>
+
+          <output className="block min-h-4 text-xs font-medium auth-accent-link">
+            {activeDemo
+              ? `Akun ${DEMO_USERS[activeDemo].label} siap. Tekan Masuk untuk melanjutkan.`
+              : ''}
+          </output>
         </div>
-      </div>
+      )}
     </form>
   );
 }

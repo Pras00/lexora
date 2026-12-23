@@ -19,7 +19,7 @@ export function PageHeader({
   description,
   breadcrumbs,
   action,
-}: PageHeaderProps) {
+}: Readonly<PageHeaderProps>) {
   return (
     <div className="mb-6 pb-5 border-b border-border">
       {/* Breadcrumbs jika ada */}

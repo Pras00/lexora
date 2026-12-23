@@ -18,7 +18,7 @@ export function ReducedMotionStory({
   books,
   isAuthenticated,
   userRole,
-}: ReducedMotionStoryProps) {
+}: Readonly<ReducedMotionStoryProps>) {
   return (
     <main className="landing-root bg-lib-paper text-lib-ink pt-16">
       {/* Static Opening */}
@@ -63,7 +63,7 @@ export function ReducedMotionStory({
             01 / KENAPA LEXORA HADIR
           </p>
           <p className="lib-manifesto-text text-lib-ink">
-            Pernah jauh-jauh ke perpustakaan, eh buku yang dicari sedang dipinjam orang lain? Di Lexora, isi rak terlihat langsung dari ponselmu. Pilih hingga tiga buku, reservasi dalam satu klik, lalu ambil di loket cukup dengan QR Pass.
+            Pernah jauh-jauh ke perpustakaan, eh buku yang dicari sedang dipinjam orang lain? Di Lexora, isi rak terlihat langsung dari ponselmu. Pilih hingga 5 buku, reservasi dalam satu klik, lalu ambil di loket cukup dengan QR Pass.
           </p>
         </div>
       </section>
@@ -137,7 +137,7 @@ export function ReducedMotionStory({
             <ol className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
               {[
                 '01. Cek stok rak secara langsung di katalog.',
-                '02. Reservasi hingga 3 buku (14 hari, Rp 0).',
+                '02. Reservasi hingga 5 buku (14 hari, Rp 0).',
                 '03. Petugas menyiapkan buku fisik di loket.',
                 '04. Pindai QR Pickup Pass, selesai dalam 3 detik.',
               ].map((line) => (

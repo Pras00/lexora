@@ -4,14 +4,24 @@ import { useTheme } from 'next-themes';
 import { Sun, Moon } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useMounted } from '@/lib/hooks/use-mounted';
+import { cn } from '@/lib/utils';
 
-export function ThemeToggle() {
+interface ThemeToggleProps {
+  className?: string;
+}
+
+export function ThemeToggle({ className }: Readonly<ThemeToggleProps>) {
   const { setTheme, resolvedTheme } = useTheme();
   const mounted = useMounted();
 
   if (!mounted) {
     return (
-      <div className="w-9 h-9 rounded-xl border border-border bg-surface shadow-2xs" />
+      <div
+        className={cn(
+          'w-9 h-9 rounded-xl border border-border bg-surface shadow-2xs',
+          className
+        )}
+      />
     );
   }
 
@@ -23,7 +33,10 @@ export function ThemeToggle() {
       whileTap={{ scale: 0.92 }}
       whileHover={{ scale: 1.05 }}
       onClick={() => setTheme(isDark ? 'light' : 'dark')}
-      className="relative flex items-center justify-center w-9 h-9 rounded-xl border border-border bg-surface hover:bg-surface-secondary text-foreground transition-colors duration-150 shadow-2xs hover:shadow-xs focus:outline-none focus:ring-2 focus:ring-primary/40 cursor-pointer overflow-hidden group"
+      className={cn(
+        'relative flex items-center justify-center w-9 h-9 rounded-xl border border-border bg-surface hover:bg-surface-secondary text-foreground transition-colors duration-150 shadow-2xs hover:shadow-xs focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 cursor-pointer overflow-hidden group',
+        className
+      )}
       aria-label={isDark ? 'Beralih ke mode terang' : 'Beralih ke mode gelap'}
       title={isDark ? 'Beralih ke mode terang' : 'Beralih ke mode gelap'}
     >

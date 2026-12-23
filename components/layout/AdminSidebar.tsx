@@ -2,62 +2,16 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import {
-  LayoutDashboard,
-  BookOpen,
-  Tags,
-  Inbox,
-  ArrowRightLeft,
-  Users,
-  CircleAlert,
-  BarChart3,
-} from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { LexoraLogo } from '@/components/shared/LexoraLogo';
-
-interface AdminNavItem {
-  name: string;
-  href: string;
-  icon: React.ComponentType<{ className?: string }>;
-}
-
-interface AdminNavGroup {
-  label: string;
-  items: AdminNavItem[];
-}
-
-const adminNavGroups: AdminNavGroup[] = [
-  {
-    label: 'Ringkasan',
-    items: [
-      { name: 'Dashboard', href: '/admin/dashboard', icon: LayoutDashboard },
-    ],
-  },
-  {
-    label: 'Layanan Loket Sirkulasi',
-    items: [
-      { name: 'Pengajuan', href: '/admin/requests', icon: Inbox },
-      { name: 'Peminjaman', href: '/admin/loans', icon: ArrowRightLeft },
-      { name: 'Denda & Sanksi', href: '/admin/fines', icon: CircleAlert },
-    ],
-  },
-  {
-    label: 'Inventori & Anggota',
-    items: [
-      { name: 'Katalog Buku', href: '/admin/books', icon: BookOpen },
-      { name: 'Kategori', href: '/admin/categories', icon: Tags },
-      { name: 'Anggota', href: '/admin/members', icon: Users },
-      { name: 'Laporan', href: '/admin/reports', icon: BarChart3 },
-    ],
-  },
-];
+import { ADMIN_NAV_GROUPS } from '@/lib/navigation';
+import { CIRCULATION_RULES } from '@/lib/constants/circulation';
 
 export function AdminSidebar() {
   const pathname = usePathname();
 
   return (
-    <aside className="hidden md:flex flex-col w-64 bg-surface border-r border-border h-screen sticky top-0 shrink-0">
-      {/* Admin Brand Logo & Badge */}
+    <aside className="hidden md:flex flex-col w-64 bg-surface border-r border-border h-dvh sticky top-0 shrink-0">
       <Link
         href="/"
         title="Kembali ke Beranda"
@@ -66,9 +20,8 @@ export function AdminSidebar() {
         <LexoraLogo size="md" badge="Admin" subtitle="Panel Pustakawan" />
       </Link>
 
-      {/* Navigation Groups */}
-      <nav className="flex-1 px-3 py-4 space-y-4 overflow-y-auto">
-        {adminNavGroups.map((group) => (
+      <nav aria-label="Navigasi admin" className="flex-1 px-3 py-4 space-y-4 overflow-y-auto">
+        {ADMIN_NAV_GROUPS.map((group) => (
           <div key={group.label} className="space-y-1">
             <p className="px-3 text-xs font-semibold text-muted uppercase tracking-wider">
               {group.label}
@@ -112,23 +65,19 @@ export function AdminSidebar() {
         ))}
       </nav>
 
-      {/* Footer Status Operasional Loket */}
       <div className="p-3 border-t border-border shrink-0">
         <div className="p-3 rounded-xl bg-surface-secondary/60 border border-border flex items-center justify-between gap-2 shadow-2xs">
           <div className="flex items-center gap-2.5 min-w-0">
-            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0" />
+            <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" aria-hidden="true" />
             <div className="min-w-0 leading-tight">
               <span className="text-xs font-bold text-foreground block truncate">
                 Loket Sirkulasi
               </span>
               <span className="text-xs text-muted block truncate mt-0.5">
-                08.00 – 16.30 WIB
+                {CIRCULATION_RULES.OPERATING_HOURS_LABEL}
               </span>
             </div>
           </div>
-          <span className="text-xs font-semibold px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200/60 dark:border-emerald-900/40 shrink-0">
-            Buka
-          </span>
         </div>
       </div>
     </aside>

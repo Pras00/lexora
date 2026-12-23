@@ -21,7 +21,7 @@ interface Mote {
  * Lightweight 60fps HTML5 Canvas rendering warm fairytale golden dust motes
  * drifting gently through sunlit library beams during & after the book fly-through.
  */
-export function GoldenDustCanvas({ active }: GoldenDustCanvasProps) {
+export function GoldenDustCanvas({ active }: Readonly<GoldenDustCanvasProps>) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
   useEffect(() => {
@@ -66,8 +66,7 @@ export function GoldenDustCanvas({ active }: GoldenDustCanvasProps) {
 
       ctx.clearRect(0, 0, width, height);
 
-      for (let i = 0; i < motes.length; i++) {
-        const m = motes[i];
+      for (const m of motes) {
         m.x += m.vx * dt;
         m.y += m.vy * dt;
         if (m.y < -0.04) m.y = 1.04;
@@ -104,7 +103,6 @@ export function GoldenDustCanvas({ active }: GoldenDustCanvasProps) {
   return (
     <canvas
       ref={canvasRef}
-      aria-hidden="true"
       className="pointer-events-none absolute inset-0 w-full h-full"
     />
   );

@@ -19,7 +19,7 @@ export function BookCatalogClient({
   categories,
   initialQuery = '',
   initialCategory = 'all',
-}: BookCatalogClientProps) {
+}: Readonly<BookCatalogClientProps>) {
   const [searchQuery, setSearchQuery] = useState(initialQuery);
   const [selectedCategory, setSelectedCategory] = useState<string>(initialCategory);
   const [onlyAvailable, setOnlyAvailable] = useState(false);

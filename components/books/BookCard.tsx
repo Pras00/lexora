@@ -8,10 +8,18 @@ import { BookWithCategory } from '@/types';
 import { useCartStore } from '@/stores/cart.store';
 
 interface BookCardProps {
-  book: BookWithCategory;
+  readonly book: BookWithCategory;
 }
 
-export function BookCard({ book }: BookCardProps) {
+function getBookCardActionClass(isAdded: boolean, isOutOfStock: boolean): string {
+  if (isAdded) return 'bg-emerald-600 text-white cursor-default';
+  if (isOutOfStock) {
+    return 'bg-surface-secondary text-muted opacity-60 cursor-not-allowed';
+  }
+  return 'bg-primary hover:bg-primary-hover text-white shadow-xs hover:shadow-sm active:scale-95';
+}
+
+export function BookCard({ book }: Readonly<BookCardProps>) {
   const { addItem, hasItem } = useCartStore();
   const isAdded = hasItem(book.id);
   const isOutOfStock = book.available_stock <= 0;
@@ -89,15 +97,10 @@ export function BookCard({ book }: BookCardProps) {
           </div>
 
           <button
+            type="button"
             onClick={handleAddToCart}
             disabled={isOutOfStock || isAdded}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-xl transition-all cursor-pointer ${
-              isAdded
-                ? 'bg-emerald-600 text-white cursor-default'
-                : isOutOfStock
-                ? 'bg-slate-100 dark:bg-slate-800 text-slate-400 cursor-not-allowed'
-                : 'bg-primary hover:bg-primary-hover text-white shadow-xs hover:shadow-sm active:scale-95'
-            }`}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-xl transition-all cursor-pointer ${getBookCardActionClass(isAdded, isOutOfStock)}`}
           >
             {isAdded ? (
               <>

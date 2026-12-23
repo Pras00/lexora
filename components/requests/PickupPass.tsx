@@ -15,7 +15,10 @@ interface PickupPassProps {
   requestNumber: string;
 }
 
-export function PickupPass({ pass, requestNumber }: PickupPassProps) {
+export function PickupPass({
+  pass,
+  requestNumber,
+}: Readonly<PickupPassProps>) {
   const isExpired = new Date(pass.expires_at) < new Date();
   const isActive = pass.status === 'active' && !isExpired;
 

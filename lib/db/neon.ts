@@ -1,7 +1,16 @@
-import { neon, NeonQueryFunction } from '@neondatabase/serverless';
+import { neon, type NeonQueryFunction } from '@neondatabase/serverless';
 
 let cachedSql: NeonQueryFunction<false, false> | null = null;
 let cachedUrl: string | null = null;
+
+export type SqlValue =
+  | string
+  | number
+  | boolean
+  | null
+  | undefined
+  | Date
+  | object;
 
 /**
  * Mendapatkan instance koneksi NeonDB Serverless (HTTP Pooling)
@@ -13,7 +22,7 @@ export function getDb(): NeonQueryFunction<false, false> {
   }
 
   // Sanitasi URL: bersihkan parameter channel_binding yang tidak kompatibel dengan HTTP fetch driver
-  const sanitizedUrl = rawUrl.replace(/[?&]channel_binding=[^&]+/g, '');
+  const sanitizedUrl = rawUrl.replaceAll(/[?&]channel_binding=[^&]+/g, '');
 
   if (cachedSql && cachedUrl === sanitizedUrl) {
     return cachedSql;
@@ -26,39 +35,41 @@ export function getDb(): NeonQueryFunction<false, false> {
 
 /**
  * Tagged template helper untuk query SQL langsung ke NeonDB dengan ketahanan otomatis (auto-retry).
- * Secara cerdas memulihkan koneksi saat instance NeonDB sedang cold-start (bangun dari suspensi 5 menit).
- *
- * Contoh: const books = await sql`SELECT * FROM books WHERE status = 'active'`;
  */
 export const sql = async (
   strings: TemplateStringsArray,
-  ...values: (string | number | boolean | null | undefined | Date | object)[]
-) => {
+  ...values: SqlValue[]
+): Promise<Record<string, unknown>[]> => {
   const db = getDb();
 
-  let attempts = 0;
-  const maxAttempts = 2;
+  try {
+    const result = await db(strings, ...values);
+    return result as Record<string, unknown>[];
+  } catch (err: unknown) {
+    const errorMessage = err instanceof Error ? err.message : String(err);
+    const isTransientError =
+      errorMessage.includes('fetch failed') ||
+      errorMessage.includes('ConnectTimeoutError') ||
+      errorMessage.includes('timeout') ||
+      errorMessage.includes('ECONNRESET');
 
-  while (attempts < maxAttempts) {
-    try {
-      return await db(strings, ...values);
-    } catch (err: unknown) {
-      attempts++;
-      const errorMessage = err instanceof Error ? err.message : String(err);
-      const isTransientError =
-        errorMessage.includes('fetch failed') ||
-        errorMessage.includes('ConnectTimeoutError') ||
-        errorMessage.includes('timeout') ||
-        errorMessage.includes('ECONNRESET');
-
-      if (isTransientError && attempts < maxAttempts) {
-        // Berikan jeda 800ms agar compute endpoint Neon selesai bangun
-        await new Promise((resolve) => setTimeout(resolve, 800));
-        continue;
-      }
+    if (!isTransientError) {
       throw err;
     }
-  }
 
-  return db(strings, ...values);
+    await new Promise((resolve) => setTimeout(resolve, 800));
+    const retryResult = await db(strings, ...values);
+    return retryResult as Record<string, unknown>[];
+  }
 };
+
+/**
+ * Helper query bertipe agar pemanggil tidak perlu mengulang cast `as unknown as`.
+ */
+export async function queryRows<T>(
+  strings: TemplateStringsArray,
+  ...values: SqlValue[]
+): Promise<T[]> {
+  const rows = await sql(strings, ...values);
+  return rows as unknown as T[];
+}

@@ -1,3 +1,4 @@
+import type { Metadata } from 'next';
 import { getCurrentUser } from '@/lib/auth';
 import { sql } from '@/lib/db/neon';
 import { PageHeader } from '@/components/shared/PageHeader';
@@ -6,6 +7,10 @@ import { EmptyState } from '@/components/shared/EmptyState';
 import { formatCurrency, formatDate } from '@/lib/utils';
 import { CircleAlert, ShieldCheck } from 'lucide-react';
 import type { FineWithDetails } from '@/types';
+
+export const metadata: Metadata = {
+  title: 'Daftar Denda — Lexora',
+};
 
 export default async function FinesPage() {
   let fines: FineWithDetails[] = [];

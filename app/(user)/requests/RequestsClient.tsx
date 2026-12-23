@@ -26,13 +26,16 @@ import { formatDate, formatDateTime } from '@/lib/utils';
 import { cancelLoanRequest } from '@/app/actions/requests';
 
 interface RequestsClientProps {
-  initialRequests: LoanRequestWithDetails[];
-  activeLoansCount?: number;
+  readonly initialRequests: LoanRequestWithDetails[];
+  readonly activeLoansCount?: number;
 }
 
 type FilterTab = 'all' | 'pending' | 'approved' | 'history';
 
-export function RequestsClient({ initialRequests, activeLoansCount = 0 }: RequestsClientProps) {
+export function RequestsClient({
+  initialRequests,
+  activeLoansCount = 0,
+}: Readonly<RequestsClientProps>) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const openId = searchParams.get('openId') || searchParams.get('id');
@@ -255,9 +258,11 @@ export function RequestsClient({ initialRequests, activeLoansCount = 0 }: Reques
                     }`}
                   >
                     {/* Header Kartu (Klik untuk Expand/Collapse) */}
-                    <div
+                    <button
+                      type="button"
                       onClick={() => toggleExpand(req.id)}
-                      className="p-5 sm:p-6 cursor-pointer select-none transition-colors hover:bg-surface-secondary/40 space-y-3"
+                      aria-expanded={isExpanded}
+                      className="w-full text-left p-5 sm:p-6 cursor-pointer select-none transition-colors hover:bg-surface-secondary/40 space-y-3 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
                     >
                       {/* Top Row: Preview Sampul Mini + Nomor Pengajuan & Status */}
                       <div className="flex items-center justify-between gap-3">
@@ -330,7 +335,7 @@ export function RequestsClient({ initialRequests, activeLoansCount = 0 }: Reques
                           <span>Batas Ambil di Loket: {formatDateTime(req.pickup_deadline)}</span>
                         </div>
                       )}
-                    </div>
+                    </button>
 
                     {/* ── Isi Rincian Dropdown (Accordion Body) ── */}
                     <AnimatePresence initial={false}>

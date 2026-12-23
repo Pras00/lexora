@@ -18,10 +18,18 @@ import {
 } from 'lucide-react';
 
 interface BookDetailClientProps {
-  book: BookWithCategory;
+  readonly book: BookWithCategory;
 }
 
-export function BookDetailClient({ book }: BookDetailClientProps) {
+function getDetailActionClass(isAdded: boolean, isOutOfStock: boolean): string {
+  if (isAdded) return 'bg-emerald-600 text-white cursor-default';
+  if (isOutOfStock) {
+    return 'bg-surface-secondary text-muted opacity-60 cursor-not-allowed';
+  }
+  return 'bg-primary hover:bg-primary-hover text-white shadow-xs cursor-pointer';
+}
+
+export function BookDetailClient({ book }: Readonly<BookDetailClientProps>) {
   const { addItem, hasItem } = useCartStore();
   const [imgError, setImgError] = useState(false);
   const isAdded = hasItem(book.id);
@@ -133,15 +141,10 @@ export function BookDetailClient({ book }: BookDetailClientProps) {
             </div>
 
             <button
+              type="button"
               onClick={() => addItem(book)}
               disabled={isOutOfStock || isAdded}
-              className={`flex items-center justify-center gap-2 px-6 py-2.5 rounded-xl text-xs md:text-sm font-medium transition-all ${
-                isAdded
-                  ? 'bg-emerald-600 text-white cursor-default'
-                  : isOutOfStock
-                  ? 'bg-slate-100 dark:bg-slate-800 text-slate-400 cursor-not-allowed'
-                  : 'bg-indigo-600 hover:bg-indigo-700 text-white shadow-xs'
-              }`}
+              className={`flex items-center justify-center gap-2 px-6 py-2.5 rounded-xl text-xs md:text-sm font-medium transition-all ${getDetailActionClass(isAdded, isOutOfStock)}`}
             >
               {isAdded ? (
                 <>

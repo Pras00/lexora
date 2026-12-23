@@ -1,5 +1,4 @@
-import gsap from 'gsap';
-import { clamp, css, easedRange, lerp } from '@/lib/scroll/math';
+import { clamp, css, easedRange, lerp, power2In, power2InOut } from '@/lib/scroll/math';
 import type { ChoreographyResult } from '@/lib/scroll/engine';
 
 export interface FlyThroughMetrics {
@@ -52,8 +51,6 @@ export function computeFallbackMetrics(vw = 1366, vh = 650): FlyThroughMetrics {
   };
 }
 
-const power2InOut = gsap.parseEase('power2.inOut');
-const power2In = gsap.parseEase('power2.in');
 
 /**
  * Watertight Single-Image Camera Fly-Through Choreography (520svh)

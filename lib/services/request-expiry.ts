@@ -1,58 +1,93 @@
-import { sql } from '@/lib/db/neon';
+import { queryRows, sql } from '@/lib/db/neon';
+import { CIRCULATION_RULES } from '@/lib/constants/circulation';
 
-/**
- * Hasil pemrosesan pengajuan kedaluwarsa.
- */
 export interface ProcessExpiredResult {
   expiredPendingCount: number;
   notPickedUpCount: number;
 }
 
+async function refundBooksByQuantity(
+  items: { book_id: string; qty: string | number }[]
+): Promise<void> {
+  await Promise.all(
+    items.map(
+      (item) => sql`
+        UPDATE public.books
+        SET available_stock = LEAST(total_stock, available_stock + ${Number(item.qty)}),
+            updated_at = NOW()
+        WHERE id = ${item.book_id}
+      `
+    )
+  );
+}
+
+async function applyNoShowPenalties(userCounts: Map<string, number>): Promise<void> {
+  await Promise.all(
+    Array.from(userCounts.entries()).map(async ([userId, increment]) => {
+      const profileRows = await queryRows<{ no_show_count: number }>`
+        SELECT no_show_count
+        FROM public.profiles
+        WHERE id = ${userId}
+        LIMIT 1
+      `;
+
+      const currentCount = profileRows[0]?.no_show_count ?? 0;
+      const newCount = currentCount + increment;
+
+      if (newCount >= CIRCULATION_RULES.MAX_NO_SHOW_BEFORE_SUSPEND) {
+        const suspendUntil = new Date();
+        suspendUntil.setDate(suspendUntil.getDate() + CIRCULATION_RULES.SUSPENSION_DAYS);
+        await sql`
+          UPDATE public.profiles
+          SET no_show_count = ${newCount},
+              status = 'suspended',
+              suspended_until = ${suspendUntil.toISOString()},
+              updated_at = NOW()
+          WHERE id = ${userId}
+            AND role != 'admin'
+            AND status != 'blocked'
+        `;
+      } else {
+        await sql`
+          UPDATE public.profiles
+          SET no_show_count = ${newCount},
+              updated_at = NOW()
+          WHERE id = ${userId}
+        `;
+      }
+    })
+  );
+}
+
 /**
- * Memeriksa dan memproses seluruh pengajuan yang telah melewati batas waktu (on-demand):
- * 1. Pengajuan pending yang melewati batas verifikasi pustakawan (expires_at < NOW())
- *    -> diubah menjadi 'expired', item ditandai 'rejected', dan stok fisik dikembalikan ke rak (soft-hold release).
- * 2. Pengajuan approved yang melewati batas waktu pengambilan loket (pickup_deadline < NOW())
- *    -> diubah menjadi 'not_picked_up', tiket pass kedaluwarsa, stok dikembalikan, dan menambah no-show count pemustaka.
+ * Memproses pengajuan kedaluwarsa secara aman dari race condition:
+ * 1. Pengajuan pending melewati expires_at -> 'expired' + soft-hold release.
+ * 2. Pengajuan approved melewati pickup_deadline -> 'not_picked_up' + stok kembali + penalti no-show.
  */
 export async function processExpiredRequests(): Promise<ProcessExpiredResult> {
   try {
     const now = new Date().toISOString();
 
-    // ──────────────────────────────────────────────────────────────────────────
-    // 1. TANGANI PENGAJUAN 'PENDING' YANG MELEWATI EXPIRES_AT
-    // ──────────────────────────────────────────────────────────────────────────
-    const expiredPendingRows = await sql`
-      SELECT id, request_number, user_id
-      FROM public.loan_requests
+    // 1. Klaim secara atomik pengajuan pending yang kedaluwarsa
+    const claimedExpired = await queryRows<{ id: string }>`
+      UPDATE public.loan_requests
+      SET status = 'expired'
       WHERE status = 'pending' AND expires_at < ${now}
+      RETURNING id
     `;
 
-    let expiredPendingCount = 0;
-
-    if (expiredPendingRows && expiredPendingRows.length > 0) {
-      const expiredIds = (expiredPendingRows as { id: string }[]).map((r) => r.id);
-
-      // Cari buku-buku pada pengajuan yang berstatus pending untuk dilepas soft-hold-nya
-      const itemsToRefund = await sql`
-        SELECT book_id, COUNT(*) as qty
+    const expiredIds = claimedExpired.map((row) => row.id);
+    if (expiredIds.length > 0) {
+      const itemsToRefund = await queryRows<{ book_id: string; qty: string | number }>`
+        SELECT book_id, COUNT(*) AS qty
         FROM public.loan_request_items
         WHERE request_id = ANY(${expiredIds}::uuid[])
           AND status = 'pending'
         GROUP BY book_id
       `;
 
-      // Kembalikan stok fisik untuk setiap buku (dijaga agar LEAST(total_stock) tidak overflow)
-      for (const item of itemsToRefund as { book_id: string; qty: number }[]) {
-        await sql`
-          UPDATE public.books
-          SET available_stock = LEAST(total_stock, available_stock + ${Number(item.qty)}),
-              updated_at = NOW()
-          WHERE id = ${item.book_id}
-        `;
-      }
+      await refundBooksByQuantity(itemsToRefund);
 
-      // Tandai item-itemnya sebagai rejected dengan alasan informatif
       await sql`
         UPDATE public.loan_request_items
         SET status = 'rejected',
@@ -60,99 +95,48 @@ export async function processExpiredRequests(): Promise<ProcessExpiredResult> {
         WHERE request_id = ANY(${expiredIds}::uuid[])
           AND status = 'pending'
       `;
-
-      // Ubah status loan_requests menjadi 'expired'
-      await sql`
-        UPDATE public.loan_requests
-        SET status = 'expired'
-        WHERE id = ANY(${expiredIds}::uuid[])
-      `;
-
-      expiredPendingCount = expiredPendingRows.length;
     }
 
-    // ──────────────────────────────────────────────────────────────────────────
-    // 2. TANGANI PENGAJUAN 'APPROVED' YANG MELEWATI PICKUP_DEADLINE (TIDAK DIAMBIL)
-    // ──────────────────────────────────────────────────────────────────────────
-    const notPickedUpRows = await sql`
-      SELECT id, user_id
-      FROM public.loan_requests
+    // 2. Klaim secara atomik pengajuan approved yang tidak diambil melewati pickup_deadline
+    const claimedNotPickedUp = await queryRows<{ id: string; user_id: string }>`
+      UPDATE public.loan_requests
+      SET status = 'not_picked_up'
       WHERE status = 'approved' AND pickup_deadline < ${now}
+      RETURNING id, user_id
     `;
 
-    let notPickedUpCount = 0;
+    const notPickedUpIds = claimedNotPickedUp.map((row) => row.id);
+    if (notPickedUpIds.length > 0) {
+      await sql`
+        UPDATE public.pickup_passes
+        SET status = 'expired'
+        WHERE request_id = ANY(${notPickedUpIds}::uuid[])
+          AND status = 'active'
+      `;
 
-    if (notPickedUpRows && notPickedUpRows.length > 0) {
-      for (const req of notPickedUpRows as { id: string; user_id: string }[]) {
-        // Update status request
-        await sql`
-          UPDATE public.loan_requests
-          SET status = 'not_picked_up'
-          WHERE id = ${req.id}
-        `;
+      const approvedItems = await queryRows<{ book_id: string; qty: string | number }>`
+        SELECT book_id, COUNT(*) AS qty
+        FROM public.loan_request_items
+        WHERE request_id = ANY(${notPickedUpIds}::uuid[])
+          AND status = 'approved'
+        GROUP BY book_id
+      `;
 
-        // Update status tiket pickup pass
-        await sql`
-          UPDATE public.pickup_passes
-          SET status = 'expired'
-          WHERE request_id = ${req.id}
-        `;
+      await refundBooksByQuantity(approvedItems);
 
-        // Kembalikan stok fisik buku yang sempat disetujui
-        const approvedItems = await sql`
-          SELECT book_id, COUNT(*) as qty
-          FROM public.loan_request_items
-          WHERE request_id = ${req.id} AND status = 'approved'
-          GROUP BY book_id
-        `;
-
-        for (const item of approvedItems as { book_id: string; qty: number }[]) {
-          await sql`
-            UPDATE public.books
-            SET available_stock = LEAST(total_stock, available_stock + ${Number(item.qty)}),
-                updated_at = NOW()
-            WHERE id = ${item.book_id}
-          `;
-        }
-
-        // Tambah no_show_count user (terapkan sanksi suspensi 7 hari jika >= 3 kali)
-        const profileRows = await sql`
-          SELECT no_show_count
-          FROM public.profiles
-          WHERE id = ${req.user_id}
-          LIMIT 1
-        `;
-
-        if (profileRows && profileRows.length > 0) {
-          const newCount = (profileRows[0].no_show_count || 0) + 1;
-          if (newCount >= 3) {
-            const suspendUntil = new Date();
-            suspendUntil.setDate(suspendUntil.getDate() + 7);
-            await sql`
-              UPDATE public.profiles
-              SET no_show_count = ${newCount},
-                  status = 'suspended',
-                  suspended_until = ${suspendUntil.toISOString()},
-                  updated_at = NOW()
-              WHERE id = ${req.user_id}
-            `;
-          } else {
-            await sql`
-              UPDATE public.profiles
-              SET no_show_count = ${newCount},
-                  updated_at = NOW()
-              WHERE id = ${req.user_id}
-            `;
-          }
-        }
+      const noShowIncrements = new Map<string, number>();
+      for (const req of claimedNotPickedUp) {
+        noShowIncrements.set(req.user_id, (noShowIncrements.get(req.user_id) ?? 0) + 1);
       }
-
-      notPickedUpCount = notPickedUpRows.length;
+      await applyNoShowPenalties(noShowIncrements);
     }
 
-    return { expiredPendingCount, notPickedUpCount };
+    return {
+      expiredPendingCount: expiredIds.length,
+      notPickedUpCount: notPickedUpIds.length,
+    };
   } catch (err) {
-    console.warn('Error executing processExpiredRequests in NeonDB:', err);
+    console.warn('[Lexora] Error executing processExpiredRequests:', err);
     return { expiredPendingCount: 0, notPickedUpCount: 0 };
   }
 }

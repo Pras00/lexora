@@ -1,8 +1,10 @@
+import type { Metadata } from 'next';
 import Link from 'next/link';
 import Image from 'next/image';
 import { sql } from '@/lib/db/neon';
 import { processExpiredRequests } from '@/lib/services/request-expiry';
 import { PageHeader } from '@/components/shared/PageHeader';
+import { RequestDeadlineBadge } from '@/components/requests/RequestDeadlineBadge';
 import { StatCard } from '@/components/dashboard/StatCard';
 import { StatusBadge } from '@/components/shared/StatusBadge';
 import { formatDate } from '@/lib/utils';
@@ -15,8 +17,11 @@ import {
   ArrowRight,
   Plus,
   QrCode,
-  Clock,
 } from 'lucide-react';
+
+export const metadata: Metadata = {
+  title: 'Dashboard Pustakawan — Admin Lexora',
+};
 
 interface LoanRequestBook {
   id: string;
@@ -288,26 +293,12 @@ export default async function AdminDashboardPage() {
                         {/* Batas Ambil / Batas Verifikasi */}
                         <td className="px-5 py-3.5 text-center">
                           <div className="flex justify-center">
-                            {isPending ? (
-                              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-900/40 whitespace-nowrap">
-                                <Clock className="w-3.5 h-3.5 text-amber-500 shrink-0" />
-                                <span>Batas: {req.expires_at ? formatDate(req.expires_at) : '2 Hari Kerja'}</span>
-                              </span>
-                            ) : req.pickup_deadline && req.status === 'approved' ? (
-                              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-900/40 whitespace-nowrap">
-                                <Clock className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                                <span>Batas: {formatDate(req.pickup_deadline)}</span>
-                              </span>
-                            ) : ['expired', 'not_picked_up'].includes(req.status) ? (
-                              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-rose-50 dark:bg-rose-950/30 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-900/40 whitespace-nowrap">
-                                <Clock className="w-3.5 h-3.5 text-rose-500 shrink-0" />
-                                <span>
-                                  Lewat: {formatDate(req.pickup_deadline || req.expires_at || req.requested_at)}
-                                </span>
-                              </span>
-                            ) : (
-                              <span className="text-muted text-xs">-</span>
-                            )}
+                            <RequestDeadlineBadge
+                              status={req.status}
+                              expiresAt={req.expires_at}
+                              pickupDeadline={req.pickup_deadline}
+                              requestedAt={req.requested_at}
+                            />
                           </div>
                         </td>
 

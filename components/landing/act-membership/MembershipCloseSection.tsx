@@ -5,7 +5,7 @@ import Link from 'next/link';
 import QRCode from 'react-qr-code';
 import { ArrowRight, BookOpen } from 'lucide-react';
 import { LexoraMark } from '@/components/shared/LexoraLogo';
-import { useStage } from '@/hooks/use-stage';
+import { useStage } from '@/lib/hooks/use-stage';
 import type { ChoreographyResult } from '@/lib/scroll/engine';
 
 interface MembershipCloseSectionProps {
@@ -18,7 +18,7 @@ const staticChoreography = (): ChoreographyResult => ({});
 export function MembershipCloseSection({
   isAuthenticated,
   userRole,
-}: MembershipCloseSectionProps) {
+}: Readonly<MembershipCloseSectionProps>) {
   const cardRef = useRef<HTMLDivElement | null>(null);
 
   const sectionRef = useStage<HTMLElement>({
@@ -83,7 +83,7 @@ export function MembershipCloseSection({
                   Kuota & durasi peminjaman
                 </span>
                 <span className="lib-index-label font-bold text-lib-ink tabular">
-                  3 BUKU · 14 HARI
+                  5 BUKU · 14 HARI
                 </span>
               </div>
               <div className="py-3 flex items-center justify-between gap-4 text-sm">

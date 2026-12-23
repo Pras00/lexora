@@ -1,217 +1,229 @@
 import React from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
-import {
-  BookOpen,
-  QrCode,
-  Clock,
-  ShieldCheck,
-} from 'lucide-react';
+import { ArrowLeft, Clock } from 'lucide-react';
 import { ThemeToggle } from '@/components/layout/ThemeToggle';
-import { AuthBackground } from '@/components/layout/AuthBackground';
 import { LexoraLogo } from '@/components/shared/LexoraLogo';
+import { AuthMemberCardPreview } from './AuthMemberCardPreview';
+
+export type AuthShowcaseVariant = 'login' | 'register' | 'forgot';
 
 interface AuthSplitLayoutProps {
   children: React.ReactNode;
+  variant: AuthShowcaseVariant;
   title: string;
   subtitle: string;
-  footerText: string;
-  footerLinkText: string;
-  footerLinkHref: string;
+  footerText?: string;
+  footerLinkText?: string;
+  footerLinkHref?: string;
 }
 
-// 4 buku fisik populer pilihan yang ada di sistem
 const curatedBooks = [
   {
-    title: 'Pulang - Pergi',
-    author: 'Tere Liye',
-    cover: '/covers/pulang-pergi.jpg',
-    shelf: 'Rak Sastra F-02',
+    title: 'Laut Bercerita',
+    cover: '/covers/laut-bercerita.jpg',
+    shelf: 'Rak D-08',
   },
   {
-    title: 'Sapiens',
-    author: 'Yuval Noah Harari',
-    cover: '/covers/sapiens.jpg',
-    shelf: 'Rak Sejarah B-04',
+    title: 'Laskar Pelangi',
+    cover: '/landing/covers/laskar-pelangi.jpg',
+    shelf: 'Rak C-04',
   },
   {
     title: 'Bumi Manusia',
-    author: 'Pramoedya Ananta Toer',
     cover: '/covers/bumi-manusia.jpg',
-    shelf: 'Rak Klasik C-01',
-  },
-  {
-    title: 'Laut Bercerita',
-    author: 'Leila S. Chudori',
-    cover: '/covers/laut-bercerita.jpg',
-    shelf: 'Rak Fiksi D-08',
+    shelf: 'Rak C-01',
   },
 ];
 
+const SHOWCASE_COPY: Record<
+  AuthShowcaseVariant,
+  {
+    mobileLine: string;
+    heading: string;
+    description: string;
+  }
+> = {
+  login: {
+    mobileLine: '500+ koleksi fisik · Ambil di loket via QR',
+    heading: 'Ruang baca yang tenang, siap menyambut Anda kembali.',
+    description:
+      'Cek ketersediaan 500+ koleksi fisik di rak, reservasi mandiri, lalu ambil langsung di loket sirkulasi dengan kode QR.',
+  },
+  register: {
+    mobileLine: 'Gratis Rp 0 · Kuota 5 buku hingga 14 hari',
+    heading: 'Satu kartu anggota digital untuk 500+ koleksi fisik.',
+    description:
+      'Pendaftaran kurang dari satu menit dan langsung aktif. Tanpa formulir kertas, siap meminjam buku hari ini.',
+  },
+  forgot: {
+    mobileLine: 'Loket sirkulasi: Senin–Jumat, 08.00–16.30 WIB',
+    heading: 'Akses akun Anda tetap aman dan mudah dipulihkan.',
+    description:
+      'Pustakawan di loket sirkulasi siap membantu apabila Anda memerlukan verifikasi ulang akses kartu anggota.',
+  },
+};
+
 export function AuthSplitLayout({
   children,
+  variant,
   title,
   subtitle,
   footerText,
   footerLinkText,
   footerLinkHref,
-}: AuthSplitLayoutProps) {
+}: Readonly<AuthSplitLayoutProps>) {
+  const copy = SHOWCASE_COPY[variant];
+  const formWidthClass = variant === 'register' ? 'max-w-[440px]' : 'max-w-[400px]';
+
   return (
-    <div className="relative min-h-screen lg:h-screen overflow-y-auto lg:overflow-hidden flex items-center justify-center p-3 sm:p-4 lg:py-3 lg:px-6 xl:px-8 bg-background text-foreground transition-colors">
-      {/* Latar Belakang Atmosferik Halus */}
-      <AuthBackground />
+    <div className="auth-root min-h-dvh w-full flex flex-col lg:grid lg:grid-cols-12">
+      {/* ── Solid Brand Cobalt Panel (Compact Strip on Mobile/Tablet, Full-Height Sticky on Desktop) ── */}
+      <aside
+        aria-label="Tentang Lexora"
+        className="auth-showcase relative lg:sticky lg:top-0 lg:h-dvh lg:col-span-6 xl:col-span-7 w-full shrink-0 border-b lg:border-b-0 lg:border-r flex flex-col justify-between px-5 py-4 sm:px-6 sm:py-5 md:px-8 md:py-6 lg:p-9 xl:p-12"
+      >
+        {/* Top Bar: Brand Mark + (Mobile/Tablet Controls) */}
+        <div className="flex items-center justify-between gap-3">
+          <Link
+            href="/"
+            aria-label="Kembali ke beranda Lexora"
+            className="group inline-flex items-center min-h-11 pr-2 rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-lib-gold"
+          >
+            <LexoraLogo size="sm" variant="inverted" className="lg:hidden" />
+            <LexoraLogo size="md" variant="inverted" className="hidden lg:inline-flex" />
+          </Link>
 
-      {/* Tombol Pengubah Tema (Kanan Atas) */}
-      <div className="absolute top-3 right-3 sm:top-5 sm:right-6 z-30">
-        <ThemeToggle />
-      </div>
-
-      <div className="w-full max-w-7xl mx-auto relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-8 xl:gap-12 items-center my-auto py-1">
-        {/* ── Sisi Kiri: Showcase Fisik Otentik Koleksi Buku (Desktop >= 1024px) ── */}
-        <div className="hidden lg:flex lg:col-span-7 flex-col justify-center space-y-3 xl:space-y-4 pr-2">
-          {/* Brand Logo & Editorial Badge */}
-          <div className="space-y-2">
+          <div className="flex lg:hidden items-center gap-2">
             <Link
               href="/"
-              title="Kembali ke Beranda"
-              className="inline-flex group focus:outline-none"
+              aria-label="Kembali ke beranda"
+              className="inline-flex items-center justify-center gap-1.5 h-11 min-w-11 px-3 rounded-xl border border-white/20 bg-white/10 text-white text-xs font-semibold hover:bg-white/20 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-lib-gold"
             >
-              <LexoraLogo
-                size="md"
-                subtitle="Sistem Informasi Perpustakaan"
-              />
+              <ArrowLeft className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span className="hidden sm:inline">Beranda</span>
             </Link>
-
-            <div className="flex items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-surface-secondary text-muted text-[11px] font-semibold border border-border">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                Sistem Sirkulasi & Preservasi Koleksi Fisik
-              </span>
-            </div>
+            <ThemeToggle className="w-11 h-11 border-white/20 bg-white/10 text-white hover:bg-white/20 shadow-none" />
           </div>
+        </div>
 
-          {/* Headline Editorial yang Tenang & Bernas */}
-          <div className="space-y-1.5 max-w-xl">
-            <h1 className="text-2xl xl:text-3xl font-extrabold tracking-tight text-foreground leading-tight font-sans">
-              Sirkulasi buku fisik yang lebih mudah, tertata, dan tenang.
-            </h1>
-            <p className="text-xs sm:text-sm text-muted leading-relaxed line-clamp-2 sm:line-clamp-none">
-              Telusuri ketersediaan buku di rak secara realtime, lakukan reservasi mandiri,
-              dan ambil langsung di loket sirkulasi menggunakan kode QR instan tanpa formulir kertas.
+        {/* Mobile/Tablet Context Copy */}
+        <div className="lg:hidden mt-3 sm:mt-4 min-w-0">
+          <p className="md:hidden text-xs font-medium text-white/85 truncate">
+            {copy.mobileLine}
+          </p>
+          <p className="hidden md:block font-land-display text-2xl font-bold leading-tight tracking-tight text-white max-w-xl">
+            {copy.heading}
+          </p>
+        </div>
+
+        {/* Desktop Focal Showcase (Clean, Zero Busy Background) */}
+        <div className="hidden lg:flex flex-col justify-center my-auto py-6 space-y-6 xl:space-y-8 max-w-xl">
+          <div className="space-y-2.5">
+            <h2 className="font-land-display text-3xl xl:text-4xl font-bold tracking-tight leading-[1.08] text-white">
+              {copy.heading}
+            </h2>
+            <p className="text-sm xl:text-[15px] text-white/78 leading-relaxed max-w-md">
+              {copy.description}
             </p>
           </div>
 
-          {/* Preview Koleksi Buku Populer di Rak */}
-          <div className="p-3.5 sm:p-4 rounded-2xl border border-border bg-surface/80 shadow-2xs backdrop-blur-xs space-y-2.5 max-w-xl">
-            <div className="flex items-center justify-between pb-1.5 border-b border-border/70">
-              <div className="flex items-center gap-1.5">
-                <BookOpen className="w-3.5 h-3.5 text-primary" />
-                <h4 className="text-xs font-bold text-foreground">
-                  Koleksi Populer Siap Pinjam di Rak
-                </h4>
-              </div>
-              <span className="text-[10px] sm:text-[11px] font-semibold text-muted">
-                2.400+ Judul Tersedia
-              </span>
-            </div>
-
-            {/* 4 Mini Cover Buku Fisik Realistis */}
-            <div className="grid grid-cols-4 gap-2.5">
-              {curatedBooks.map((b) => (
-                <div
-                  key={b.title}
-                  className="group/book relative flex flex-col items-center"
-                >
-                  <div className="relative w-full aspect-[1/1.42] max-w-24 rounded-lg overflow-hidden bg-surface-secondary shadow-xs border border-border/80 group-hover/book:scale-103 group-hover/book:shadow-md transition-all duration-200">
+          {variant === 'login' && (
+            <div className="flex items-end gap-4 xl:gap-5 pt-1">
+              {curatedBooks.map((book) => (
+                <div key={book.title} className="w-24 xl:w-28 shrink-0 group/book">
+                  <div className="relative aspect-2/3 w-full rounded-lg overflow-hidden bg-lib-ink shadow-xl ring-1 ring-white/12 transition-transform duration-200 group-hover/book:-translate-y-1">
                     <Image
-                      src={b.cover}
-                      alt={b.title}
+                      src={book.cover}
+                      alt={book.title}
                       fill
-                      sizes="120px"
+                      sizes="(min-width: 1280px) 112px, 96px"
                       className="object-cover"
                     />
-                    {/* Spine shadow realistis */}
-                    <div className="absolute inset-y-0 left-0 w-2 bg-linear-to-r from-black/40 via-white/10 to-transparent pointer-events-none" />
+                    <div className="book-spine-sheen absolute inset-0 pointer-events-none" />
                   </div>
-                  <span className="text-[10px] font-bold text-foreground text-center truncate w-full mt-1.5 block">
-                    {b.title}
-                  </span>
-                  <span className="text-[9px] text-muted text-center truncate w-full block">
-                    {b.shelf}
-                  </span>
+                  <p className="mt-2 text-xs font-semibold text-white truncate">
+                    {book.title}
+                  </p>
+                  <p className="text-[11px] text-white/68 truncate">
+                    {book.shelf}
+                  </p>
                 </div>
               ))}
             </div>
+          )}
 
-            {/* Key Takeaways Row di Bawah Rak Buku */}
-            <div className="pt-2 border-t border-border/60 grid grid-cols-2 gap-2 text-[10px] text-muted">
-              <div className="flex items-center gap-1.5">
-                <QrCode className="w-3.5 h-3.5 text-primary shrink-0" />
-                <span>Ambil di loket via <strong>QR Pickup Pass</strong></span>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                <span>Peminjaman resmi hingga <strong>14 hari</strong></span>
+          {variant === 'register' && (
+            <div className="space-y-4">
+              <AuthMemberCardPreview />
+              <div className="flex flex-wrap items-center gap-x-6 gap-y-1.5 text-xs text-white/80">
+                <span>
+                  <strong className="text-white font-semibold">Rp 0</strong> biaya pendaftaran
+                </span>
+                <span>
+                  <strong className="text-white font-semibold">5 buku</strong> · 14 hari
+                </span>
+                <span>
+                  Ambil via <strong className="text-white font-semibold">QR Pass</strong>
+                </span>
               </div>
             </div>
-          </div>
-
-          {/* Subtext info & Status Jam Loket */}
-          <div className="pt-2 border-t border-border flex items-center justify-between text-[11px] text-muted max-w-xl">
-            <span className="flex items-center gap-1.5">
-              <Clock className="w-3 h-3 text-primary" />
-              <span>Loket Sirkulasi: Senin–Jumat (08.00–16.30 WIB)</span>
-            </span>
-            <span>© 2026 Lexora Library</span>
-          </div>
+          )}
         </div>
 
-        {/* ── Sisi Kanan: Formulir Autentikasi (Desktop: 5 cols, Mobile/Tablet: Centered) ── */}
-        <div className="w-full lg:col-span-5 max-w-md xl:max-w-lg mx-auto py-1">
-          <div className="relative rounded-3xl border border-border bg-surface p-4 sm:p-6 shadow-xl shadow-slate-200/40 dark:shadow-none overflow-hidden">
-            {/* Mobile/Tablet brand logo badge */}
-            <div className="lg:hidden flex items-center justify-center mb-3">
-              <Link href="/" title="Kembali ke Beranda" className="group focus:outline-none">
-                <LexoraLogo size="md" />
-              </Link>
-            </div>
+        {/* Desktop Hairline Footer */}
+        <div className="hidden lg:flex pt-4 border-t border-white/15 items-center justify-between gap-4 text-xs text-white/75">
+          <span className="inline-flex items-center gap-1.5">
+            <Clock className="w-3.5 h-3.5 text-lib-gold shrink-0" aria-hidden="true" />
+            <span>Loket sirkulasi: Senin–Jumat, 08.00–16.30 WIB</span>
+          </span>
+          <span className="shrink-0">© 2026 Lexora</span>
+        </div>
+      </aside>
 
-            {/* Form Header */}
-            <div className="text-center mb-3.5">
-              <h2 className="text-lg sm:text-xl font-bold tracking-tight text-foreground font-sans">
-                {title}
-              </h2>
-              <p className="text-xs text-muted mt-0.5 leading-normal max-w-sm mx-auto">
-                {subtitle}
-              </p>
-            </div>
+      {/* ── Right Form Surface (Operate Mode) ── */}
+      <main className="lg:col-span-6 xl:col-span-5 flex-1 flex flex-col justify-between px-5 sm:px-8 lg:px-10 xl:px-14 py-6 sm:py-7 lg:py-5">
+        {/* Integrated Desktop Top Bar */}
+        <div className="hidden lg:flex items-center justify-between gap-4 shrink-0">
+          <Link
+            href="/"
+            className="inline-flex items-center gap-1.5 h-10 px-2 -ml-2 rounded-lg text-sm font-medium auth-muted hover:text-lib-ink dark:hover:text-white transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-lib-cobalt dark:focus-visible:ring-indigo-400"
+          >
+            <ArrowLeft className="w-4 h-4" aria-hidden="true" />
+            <span>Beranda</span>
+          </Link>
+          <ThemeToggle className="w-10 h-10 auth-panel-surface shadow-none" />
+        </div>
 
-            {/* Children Form (Login / Register) */}
-            {children}
+        {/* Form Column */}
+        <div className={`w-full ${formWidthClass} mx-auto my-auto py-1 sm:py-2`}>
+          <header className="mb-4 sm:mb-5">
+            <h1 className="text-2xl sm:text-[28px] font-bold tracking-tight leading-tight">
+              {title}
+            </h1>
+            <p className="text-sm auth-muted mt-1 leading-relaxed">
+              {subtitle}
+            </p>
+          </header>
 
-            {/* Bottom Navigation */}
-            <div className="mt-3 pt-3 border-t border-border text-center text-xs text-muted">
-              {footerText}{' '}
+          {children}
+
+          {footerText && footerLinkText && footerLinkHref && (
+            <footer className="mt-4 sm:mt-5 pt-4 border-t auth-rule text-center text-sm auth-muted">
+              <span>{footerText}</span>{' '}
               <Link
                 href={footerLinkHref}
-                className="font-bold text-primary hover:underline transition-colors ml-1"
+                className="font-semibold auth-accent-link hover:underline inline-block py-0.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-lib-cobalt dark:focus-visible:ring-indigo-400 rounded"
               >
                 {footerLinkText}
               </Link>
-            </div>
-          </div>
-
-          {/* Back to Home Link */}
-          <div className="mt-2 text-center text-xs text-muted">
-            <Link
-              href="/"
-              className="hover:text-foreground transition-colors font-medium inline-flex items-center gap-1"
-            >
-              <span>← Kembali ke Halaman Utama</span>
-            </Link>
-          </div>
+            </footer>
+          )}
         </div>
-      </div>
+
+        {/* Minimal Balanced Bottom Spacer */}
+        <div className="h-1 lg:h-3 shrink-0" aria-hidden="true" />
+      </main>
     </div>
   );
 }

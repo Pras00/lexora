@@ -1,6 +1,11 @@
+import type { Metadata } from 'next';
 import { sql } from '@/lib/db/neon';
 import { AdminLoansClient } from './AdminLoansClient';
 import { LoanWithDetails } from '@/types';
+
+export const metadata: Metadata = {
+  title: 'Peminjaman & Pengembalian — Admin Lexora',
+};
 
 export default async function AdminLoansPage() {
   let activeLoans: LoanWithDetails[] = [];

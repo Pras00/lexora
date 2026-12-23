@@ -12,20 +12,34 @@ import { StatusBadge } from '@/components/shared/StatusBadge';
 import { EmptyState } from '@/components/shared/EmptyState';
 import { Pagination } from '@/components/shared/Pagination';
 import { CategoryFilterDropdown } from '@/components/shared/CategoryFilterDropdown';
+import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
+import { AlertBanner } from '@/components/shared/AlertBanner';
 import { formatCurrency } from '@/lib/utils';
 import { deleteBook } from '@/app/actions/books';
 
 interface AdminBooksClientProps {
-  initialBooks: BookWithCategory[];
-  categories: Category[];
+  readonly initialBooks: BookWithCategory[];
+  readonly categories: Category[];
 }
 
-export function AdminBooksClient({ initialBooks, categories }: AdminBooksClientProps) {
+export function AdminBooksClient({
+  initialBooks,
+  categories,
+}: Readonly<AdminBooksClientProps>) {
   const router = useRouter();
   const [search, setSearch] = useState('');
   const [selectedCat, setSelectedCat] = useState('all');
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
+  const [deleteTarget, setDeleteTarget] = useState<{
+    id: string;
+    title: string;
+  } | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [feedback, setFeedback] = useState<{
+    type: 'success' | 'error';
+    text: string;
+  } | null>(null);
 
   const handleSearchChange = (val: string) => {
     setSearch(val);
@@ -57,7 +71,7 @@ export function AdminBooksClient({ initialBooks, categories }: AdminBooksClientP
         return (
           b.title.toLowerCase().includes(q) ||
           b.author.toLowerCase().includes(q) ||
-          (b.isbn && b.isbn.toLowerCase().includes(q))
+          Boolean(b.isbn?.toLowerCase().includes(q))
         );
       }
       return true;
@@ -73,19 +87,33 @@ export function AdminBooksClient({ initialBooks, categories }: AdminBooksClientP
     return filteredBooks.slice(start, start + pageSize);
   }, [filteredBooks, activePage, pageSize]);
 
-  const handleDeleteBook = async (id: string, title: string) => {
-    if (!confirm(`Apakah Anda yakin ingin menghapus buku "${title}"?`)) return;
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget) return;
+    setIsDeleting(true);
+    setFeedback(null);
 
     try {
-      const res = await deleteBook(id);
+      const res = await deleteBook(deleteTarget.id);
       if (!res.success) {
-        alert(res.error || 'Gagal menghapus buku.');
+        setFeedback({
+          type: 'error',
+          text: res.error || 'Gagal menghapus buku.',
+        });
         return;
       }
+      setFeedback({
+        type: 'success',
+        text: `Buku "${deleteTarget.title}" berhasil dihapus.`,
+      });
+      setDeleteTarget(null);
       router.refresh();
-    } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : 'Buku mungkin sedang terkait riwayat pinjaman.';
-      alert('Gagal menghapus buku: ' + message);
+    } catch {
+      setFeedback({
+        type: 'error',
+        text: 'Buku mungkin sedang terkait riwayat peminjaman.',
+      });
+    } finally {
+      setIsDeleting(false);
     }
   };
 
@@ -106,6 +134,7 @@ export function AdminBooksClient({ initialBooks, categories }: AdminBooksClientP
       />
 
       {/* Filter Bar & Searchbar yang Dioptimalkan */}
+      {feedback && <AlertBanner type={feedback.type} message={feedback.text} />}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 rounded-2xl border border-border bg-surface shadow-xs">
         <div className="w-full sm:w-80">
           <SearchInput
@@ -246,9 +275,10 @@ export function AdminBooksClient({ initialBooks, categories }: AdminBooksClientP
                         </Link>
                         <button
                           type="button"
-                          onClick={() => handleDeleteBook(book.id, book.title)}
+                          onClick={() => setDeleteTarget({ id: book.id, title: book.title })}
                           className="p-1.5 rounded-lg border border-transparent hover:border-rose-200 dark:hover:border-rose-900/50 hover:bg-rose-50 dark:hover:bg-rose-950/30 text-muted hover:text-rose-600 transition-colors cursor-pointer"
                           title="Hapus Buku"
+                          aria-label={`Hapus buku ${book.title}`}
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -281,6 +311,21 @@ export function AdminBooksClient({ initialBooks, categories }: AdminBooksClientP
           }
         />
       )}
+      <ConfirmDialog
+        isOpen={Boolean(deleteTarget)}
+        title="Hapus Koleksi Buku"
+        message={
+          deleteTarget
+            ? `Apakah Anda yakin ingin menghapus buku "${deleteTarget.title}" dari katalog?`
+            : ''
+        }
+        confirmText="Ya, Hapus"
+        cancelText="Batal"
+        isDestructive
+        isLoading={isDeleting}
+        onConfirm={handleConfirmDelete}
+        onCancel={() => setDeleteTarget(null)}
+      />
     </div>
   );
 }

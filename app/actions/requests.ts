@@ -1,113 +1,172 @@
 'use server';
 
-import { sql } from '@/lib/db/neon';
-import { getCurrentUser } from '@/lib/auth';
+import { revalidatePath } from 'next/cache';
+import { queryRows, sql } from '@/lib/db/neon';
+import { toSafeActionError } from '@/lib/db/errors';
+import { requireAdmin, requireAuth } from '@/lib/auth';
+import { CIRCULATION_RULES } from '@/lib/constants/circulation';
+import { getUserActiveHeldBooksCount } from '@/lib/services/circulation';
 import { calculatePickupDeadline } from '@/lib/working-days';
 import { generatePickupCode } from '@/lib/pickup-code';
-import { revalidatePath } from 'next/cache';
+import { createRequestSchema } from '@/lib/validations/request.schema';
+import { uuidSchema } from '@/lib/validations/common.schema';
 
-export async function getUserActiveHeldBooksCount(userId: string): Promise<number> {
-  try {
-    const rows = await sql`
-      SELECT
-        (
-          SELECT COALESCE(COUNT(lri.id), 0)
-          FROM public.loan_requests lr
-          JOIN public.loan_request_items lri ON lri.request_id = lr.id
-          WHERE lr.user_id = ${userId}
-            AND lr.status IN ('pending', 'approved')
-            AND lri.status IN ('pending', 'approved')
-        ) AS active_request_books,
-        (
-          SELECT COALESCE(COUNT(li.id), 0)
-          FROM public.loans l
-          JOIN public.loan_items li ON li.loan_id = l.id
-          WHERE l.user_id = ${userId}
-            AND l.status IN ('active', 'overdue')
-            AND li.status = 'borrowed'
-        ) AS active_loan_books
-    `;
-
-    if (!rows || rows.length === 0) return 0;
-    const reqBooks = Number(rows[0].active_request_books || 0);
-    const loanBooks = Number(rows[0].active_loan_books || 0);
-    return reqBooks + loanBooks;
-  } catch (err) {
-    console.error('Error getting user active held books count:', err);
-    return 0;
+function revalidateRequestPaths(requestId?: string) {
+  if (requestId) {
+    revalidatePath(`/requests/${requestId}`);
+    revalidatePath(`/admin/requests/${requestId}`);
   }
+  revalidatePath('/requests');
+  revalidatePath('/requests/new');
+  revalidatePath('/dashboard');
+  revalidatePath('/catalog');
+  revalidatePath('/admin/requests');
+  revalidatePath('/admin/dashboard');
+  revalidatePath('/admin/books');
+}
+
+async function ensureMemberCanBorrow(
+  userId: string,
+  profile: { status: string; suspended_until: string | null }
+): Promise<string | null> {
+  const unpaidFines = await queryRows<{ id: string }>`
+    SELECT id FROM public.fines WHERE user_id = ${userId} AND status = 'unpaid' LIMIT 1
+  `;
+  if (unpaidFines.length > 0) {
+    return 'Anda memiliki denda yang belum diselesaikan. Harap lunasi denda sebelum mengajukan peminjaman baru.';
+  }
+
+  if (profile.status !== 'suspended') {
+    return null;
+  }
+
+  const suspendedUntil = profile.suspended_until
+    ? new Date(profile.suspended_until)
+    : null;
+  if (suspendedUntil && suspendedUntil <= new Date()) {
+    await sql`
+      UPDATE public.profiles
+      SET status = 'active',
+          suspended_until = NULL,
+          no_show_count = 0,
+          updated_at = now()
+      WHERE id = ${userId}
+    `;
+    return null;
+  }
+
+  const untilLabel = suspendedUntil
+    ? suspendedUntil.toLocaleDateString('id-ID')
+    : 'beberapa hari ke depan';
+  return `Akun Anda sedang ditangguhkan hingga ${untilLabel} karena riwayat no-show.`;
+}
+
+async function validateBooksForRequest(
+  validBookIds: string[]
+): Promise<string | null> {
+  const booksInDb = await queryRows<{
+    id: string;
+    title: string;
+    available_stock: number;
+    status: string;
+  }>`
+    SELECT id, title, available_stock, status
+    FROM public.books
+    WHERE id = ANY(${validBookIds}::uuid[])
+  `;
+
+  if (booksInDb.length !== validBookIds.length) {
+    return 'Sebagian buku dalam keranjang tidak ditemukan di katalog.';
+  }
+
+  const inactiveBook = booksInDb.find((b) => b.status !== 'active');
+  if (inactiveBook) {
+    return `Buku "${inactiveBook.title}" saat ini sedang dinonaktifkan dari sirkulasi.`;
+  }
+
+  const outOfStock = booksInDb.find((b) => b.available_stock <= 0);
+  if (outOfStock) {
+    return `Buku "${outOfStock.title}" saat ini telah kehabisan stok fisik di rak. Harap hapus dari keranjang.`;
+  }
+
+  return null;
 }
 
 export async function createLoanRequest(bookIds: string[]) {
-  const { user, profile } = await getCurrentUser();
-  if (!user || !profile) {
-    return { success: false, error: 'Silakan masuk terlebih dahulu untuk mengajukan pinjaman.' };
+  const auth = await requireAuth();
+  if (!auth.ok) return { success: false, error: auth.error };
+
+  const uniqueBookIds = Array.from(new Set(bookIds ?? []));
+  const parsed = createRequestSchema.safeParse({ bookIds: uniqueBookIds });
+  if (!parsed.success) {
+    return {
+      success: false,
+      error: parsed.error.issues[0]?.message || 'Daftar buku pengajuan tidak valid.',
+    };
   }
 
-  if (!bookIds || bookIds.length === 0) {
-    return { success: false, error: 'Keranjang pinjaman kosong.' };
-  }
+  const validBookIds = parsed.data.bookIds;
+  const { user, profile } = auth;
 
   try {
-    // 1. Cek apakah ada denda yang belum dibayar
-    const unpaidFines = await sql`
-      SELECT id FROM public.fines WHERE user_id = ${user.id} AND status = 'unpaid' LIMIT 1
-    `;
-
-    if (unpaidFines.length > 0) {
-      return {
-        success: false,
-        error: 'Anda memiliki denda yang belum diselesaikan. Harap lunasi denda sebelum mengajukan peminjaman baru.',
-      };
+    // 1. Cek denda belum lunas & status penangguhan
+    const eligibilityError = await ensureMemberCanBorrow(user.id, profile);
+    if (eligibilityError) {
+      return { success: false, error: eligibilityError };
     }
 
-    // 2. Cek apakah user sedang ditangguhkan
-    if (profile.status === 'suspended') {
-      const until = profile.suspended_until
-        ? new Date(profile.suspended_until).toLocaleDateString('id-ID')
-        : 'beberapa hari ke depan';
-      return {
-        success: false,
-        error: `Akun Anda sedang ditangguhkan hingga ${until} karena riwayat no-show 3x.`,
-      };
+    // 2. Validasi keberadaan, status aktif, dan stok buku
+    const booksError = await validateBooksForRequest(validBookIds);
+    if (booksError) {
+      return { success: false, error: booksError };
     }
 
-    if (profile.status === 'blocked') {
-      return {
-        success: false,
-        error: 'Akun Anda sedang diblokir oleh pihak perpustakaan.',
-      };
-    }
-
-    // 2.5 Cek ketersediaan stok fisik di rak secara realtime
-    const booksInDb = await sql`
-      SELECT id, title, available_stock FROM public.books
-      WHERE id = ANY(${bookIds}::uuid[])
-    `;
-
-    const outOfStock = (booksInDb as { id: string; title: string; available_stock: number }[]).filter((b) => b.available_stock <= 0);
-    if (outOfStock.length > 0) {
-      return {
-        success: false,
-        error: `Buku "${outOfStock[0].title}" saat ini telah kehabisan stok fisik di rak. Harap hapus buku tersebut dari keranjang.`,
-      };
-    }
-
-    // 2.6 Cek kuota maksimal peminjaman (5 buku per anggota)
+    // 3. Cek kuota maksimal peminjaman
     const existingHeld = await getUserActiveHeldBooksCount(user.id);
-    const maxQuota = 5;
-    if (existingHeld + bookIds.length > maxQuota) {
+    const maxQuota = CIRCULATION_RULES.MAX_ACTIVE_BOOKS;
+    if (existingHeld + validBookIds.length > maxQuota) {
       const remainingQuota = Math.max(0, maxQuota - existingHeld);
       return {
         success: false,
-        error: `Pengajuan melebihi kuota peminjaman (${maxQuota} buku). Anda saat ini memiliki ${existingHeld} buku yang sedang aktif/diajukan, sehingga sisa kuota yang dapat diajukan adalah ${remainingQuota} buku fisik.`,
+        error: `Pengajuan melebihi kuota peminjaman (${maxQuota} buku). Sisa kuota Anda saat ini adalah ${remainingQuota} buku fisik.`,
       };
     }
 
-    // 3. Simpan Loan Request dengan batas verifikasi 2 hari kerja
-    const expiresAt = calculatePickupDeadline(new Date(), 2);
+    // 5. Kunci stok secara atomik sebelum membuat pengajuan (mencegah overselling saat paralel)
+    const reservedBooks = await queryRows<{ id: string }>`
+      UPDATE public.books
+      SET available_stock = available_stock - 1,
+          updated_at = NOW()
+      WHERE id = ANY(${validBookIds}::uuid[])
+        AND status = 'active'
+        AND available_stock >= 1
+      RETURNING id
+    `;
 
-    const reqRows = await sql`
+    if (reservedBooks.length !== validBookIds.length) {
+      // Rollback buku yang terlanjur ter-reserve
+      if (reservedBooks.length > 0) {
+        const reservedIds = reservedBooks.map((b) => b.id);
+        await sql`
+          UPDATE public.books
+          SET available_stock = LEAST(total_stock, available_stock + 1),
+              updated_at = NOW()
+          WHERE id = ANY(${reservedIds}::uuid[])
+        `;
+      }
+      return {
+        success: false,
+        error: 'Stok salah satu buku baru saja diambil pemustaka lain. Silakan muat ulang keranjang Anda.',
+      };
+    }
+
+    // 6. Simpan pengajuan + seluruh item secara batch
+    const expiresAt = calculatePickupDeadline(
+      new Date(),
+      CIRCULATION_RULES.VERIFICATION_WORKING_DAYS
+    );
+
+    const reqRows = await queryRows<{ id: string; request_number: string }>`
       INSERT INTO public.loan_requests (
         user_id,
         status,
@@ -122,42 +181,22 @@ export async function createLoanRequest(bookIds: string[]) {
 
     const request = reqRows[0];
 
-    // 4. Masukkan item-item buku & kunci stok (Immediate Soft-Hold)
-    for (const bookId of bookIds) {
-      await sql`
-        INSERT INTO public.loan_request_items (
-          request_id,
-          book_id,
-          status
-        ) VALUES (
-          ${request.id},
-          ${bookId},
-          'pending'
-        )
-      `;
+    await sql`
+      INSERT INTO public.loan_request_items (request_id, book_id, status)
+      SELECT ${request.id}, unnest(${validBookIds}::uuid[]), 'pending'::request_item_status
+    `;
 
-      // Soft-hold stok fisik di rak seketika saat diajukan
-      await sql`
-        UPDATE public.books
-        SET available_stock = GREATEST(0, available_stock - 1),
-            updated_at = NOW()
-        WHERE id = ${bookId}
-      `;
-    }
-
-    revalidatePath('/requests');
-    revalidatePath('/requests/new');
-    revalidatePath('/dashboard');
-    revalidatePath('/catalog');
-    revalidatePath('/admin/requests');
-    revalidatePath('/admin/dashboard');
-    revalidatePath('/admin/books');
-
+    revalidateRequestPaths();
     return { success: true, requestId: request.id };
   } catch (err: unknown) {
-    console.error('Error creating loan request:', err);
-    const message = err instanceof Error ? err.message : 'Gagal membuat pengajuan peminjaman.';
-    return { success: false, error: message };
+    return {
+      success: false,
+      error: toSafeActionError(
+        err,
+        'Gagal membuat pengajuan peminjaman.',
+        'createLoanRequest'
+      ),
+    };
   }
 }
 
@@ -165,181 +204,228 @@ export async function reviewLoanRequest(
   requestId: string,
   decisions: Record<string, { approved: boolean; reason: string }>
 ) {
-  const { user, profile } = await getCurrentUser();
-  if (!profile || profile.role !== 'admin') {
-    return { success: false, error: 'Hanya pustakawan/admin yang dapat memverifikasi pengajuan.' };
+  const auth = await requireAdmin();
+  if (!auth.ok) return { success: false, error: auth.error };
+
+  const idCheck = uuidSchema.safeParse(requestId);
+  if (!idCheck.success) {
+    return { success: false, error: 'ID pengajuan tidak valid.' };
   }
 
   try {
-    const approvedBookIds = Object.entries(decisions)
+    // Ambil daftar item pending asli dari DB agar client tidak bisa menyisipkan bookId liar
+    const pendingItems = await queryRows<{ book_id: string }>`
+      SELECT book_id
+      FROM public.loan_request_items
+      WHERE request_id = ${idCheck.data}
+        AND status = 'pending'
+    `;
+
+    if (pendingItems.length === 0) {
+      return {
+        success: false,
+        error: 'Pengajuan ini sudah diproses atau tidak memiliki item pending.',
+      };
+    }
+
+    const validPendingIds = new Set(pendingItems.map((i) => i.book_id));
+    const filteredEntries = Object.entries(decisions).filter(([bookId]) =>
+      validPendingIds.has(bookId)
+    );
+
+    const approvedBookIds = filteredEntries
       .filter(([, d]) => d.approved)
       .map(([bookId]) => bookId);
 
-    // Skenario A: Semua Ditolak
+    // Skenario A: Semua ditolak (klaim status pending secara atomik)
     if (approvedBookIds.length === 0) {
-      await sql`
+      const claimed = await queryRows<{ id: string }>`
         UPDATE public.loan_requests
         SET status = 'rejected',
-            admin_id = ${user?.id || profile.id},
+            admin_id = ${auth.user.id},
             processed_at = now()
-        WHERE id = ${requestId}
+        WHERE id = ${idCheck.data}
+          AND status = 'pending'
+        RETURNING id
       `;
 
-      for (const [bookId, d] of Object.entries(decisions)) {
-        await sql`
-          UPDATE public.loan_request_items
-          SET status = 'rejected',
-              rejection_reason = ${d.reason || 'Ditolak oleh petugas perpustakaan.'}
-          WHERE request_id = ${requestId} AND book_id = ${bookId}
-        `;
-
-        // Kembalikan soft-hold stok ke rak
-        await sql`
-          UPDATE public.books
-          SET available_stock = LEAST(total_stock, available_stock + 1),
-              updated_at = NOW()
-          WHERE id = ${bookId}
-        `;
+      if (claimed.length === 0) {
+        return {
+          success: false,
+          error: 'Pengajuan ini sudah diproses sebelumnya.',
+        };
       }
 
-      revalidatePath(`/admin/requests/${requestId}`);
-      revalidatePath('/admin/requests');
-      revalidatePath('/admin/dashboard');
-      revalidatePath('/admin/books');
-      revalidatePath(`/requests/${requestId}`);
-      revalidatePath('/requests');
-      revalidatePath('/catalog');
+      const pendingBookIds = pendingItems.map((i) => i.book_id);
+      await Promise.all(
+        pendingItems.map((item) => {
+          const reason =
+            decisions[item.book_id]?.reason?.trim() ||
+            'Ditolak oleh petugas perpustakaan.';
+          return sql`
+            UPDATE public.loan_request_items
+            SET status = 'rejected',
+                rejection_reason = ${reason}
+            WHERE request_id = ${idCheck.data}
+              AND book_id = ${item.book_id}
+              AND status = 'pending'
+          `;
+        })
+      );
+
+      await sql`
+        UPDATE public.books
+        SET available_stock = LEAST(total_stock, available_stock + 1),
+            updated_at = NOW()
+        WHERE id = ANY(${pendingBookIds}::uuid[])
+      `;
+
+      revalidateRequestPaths(idCheck.data);
       return { success: true };
     }
 
-    // Skenario B: Ada yang Disetujui
-    const pickupDeadline = calculatePickupDeadline(new Date(), 2);
+    // Skenario B: Minimal 1 buku disetujui -> gunakan atomic stored function
+    const pickupDeadline = calculatePickupDeadline(
+      new Date(),
+      CIRCULATION_RULES.PICKUP_WORKING_DAYS
+    );
     const pickupCode = generatePickupCode();
 
-    // Panggil atomic stored function di PostgreSQL
     await sql`
       SELECT public.approve_loan_request(
-        ${requestId}::uuid,
-        ${user?.id || profile.id}::uuid,
+        ${idCheck.data}::uuid,
+        ${auth.user.id}::uuid,
         ${approvedBookIds}::uuid[],
         ${pickupDeadline.toISOString()}::timestamptz,
         ${pickupCode}::text
       )
     `;
 
-    // Update alasan penolakan jika ada item yang tidak disetujui
-    for (const [bookId, d] of Object.entries(decisions)) {
-      if (!d.approved) {
-        await sql`
-          UPDATE public.loan_request_items
-          SET rejection_reason = ${d.reason || 'Stok tidak mencukupi.'}
-          WHERE request_id = ${requestId} AND book_id = ${bookId}
-        `;
-      }
+    const rejectedEntries = filteredEntries.filter(([, d]) => !d.approved);
+    if (rejectedEntries.length > 0) {
+      await Promise.all(
+        rejectedEntries.map(([bookId, d]) =>
+          sql`
+            UPDATE public.loan_request_items
+            SET rejection_reason = ${d.reason?.trim() || 'Stok tidak mencukupi.'}
+            WHERE request_id = ${idCheck.data} AND book_id = ${bookId}
+          `
+        )
+      );
     }
 
-    revalidatePath(`/admin/requests/${requestId}`);
-    revalidatePath('/admin/requests');
-    revalidatePath('/admin/dashboard');
-    revalidatePath('/admin/books');
-    revalidatePath(`/requests/${requestId}`);
-    revalidatePath('/requests');
-    revalidatePath('/catalog');
-
+    revalidateRequestPaths(idCheck.data);
     return { success: true };
   } catch (err: unknown) {
-    console.error('Error reviewing loan request:', err);
-    const message = err instanceof Error ? err.message : 'Gagal memproses persetujuan pengajuan.';
-    return { success: false, error: message };
+    return {
+      success: false,
+      error: toSafeActionError(
+        err,
+        'Gagal memproses persetujuan pengajuan.',
+        'reviewLoanRequest'
+      ),
+    };
   }
 }
 
 export async function cancelLoanRequest(requestId: string) {
-  const { user, profile } = await getCurrentUser();
-  if (!user) {
-    return { success: false, error: 'Silakan masuk terlebih dahulu.' };
+  const auth = await requireAuth();
+  if (!auth.ok) return { success: false, error: auth.error };
+
+  const idCheck = uuidSchema.safeParse(requestId);
+  if (!idCheck.success) {
+    return { success: false, error: 'ID pengajuan tidak valid.' };
   }
 
   try {
-    const reqRows = await sql`
-      SELECT id, user_id, status FROM public.loan_requests WHERE id = ${requestId} LIMIT 1
+    const reqRows = await queryRows<{ id: string; user_id: string; status: string }>`
+      SELECT id, user_id, status
+      FROM public.loan_requests
+      WHERE id = ${idCheck.data}
+      LIMIT 1
     `;
 
-    if (!reqRows || reqRows.length === 0) {
+    const req = reqRows[0];
+    if (!req) {
       return { success: false, error: 'Pengajuan tidak ditemukan.' };
     }
 
-    const req = reqRows[0];
-
-    if (req.user_id !== user.id && profile?.role !== 'admin') {
-      return { success: false, error: 'Anda tidak memiliki hak akses membatalkan pengajuan ini.' };
+    if (req.user_id !== auth.user.id && auth.profile.role !== 'admin') {
+      return {
+        success: false,
+        error: 'Anda tidak memiliki hak akses membatalkan pengajuan ini.',
+      };
     }
 
-    // Jika masih pending, kembalikan stok buku yang di-soft hold
-    if (req.status === 'pending') {
-      const pendingItems = await sql`
-        SELECT book_id FROM public.loan_request_items
-        WHERE request_id = ${requestId} AND status = 'pending'
+    if (req.status !== 'pending' && req.status !== 'approved') {
+      return {
+        success: false,
+        error: 'Pengajuan ini sudah tidak dapat dibatalkan.',
+      };
+    }
+
+    // Klaim pembatalan secara atomik agar klik ganda tidak mendobel pengembalian stok
+    const claimed = await queryRows<{ id: string }>`
+      UPDATE public.loan_requests
+      SET status = 'cancelled'
+      WHERE id = ${idCheck.data}
+        AND status = ${req.status}
+      RETURNING id
+    `;
+
+    if (claimed.length === 0) {
+      return {
+        success: false,
+        error: 'Status pengajuan baru saja berubah. Silakan muat ulang halaman.',
+      };
+    }
+
+    const refundStatus = req.status === 'pending' ? 'pending' : 'approved';
+    const itemsToRefund = await queryRows<{ book_id: string }>`
+      SELECT book_id
+      FROM public.loan_request_items
+      WHERE request_id = ${idCheck.data}
+        AND status = ${refundStatus}
+    `;
+
+    if (itemsToRefund.length > 0) {
+      const bookIds = itemsToRefund.map((i) => i.book_id);
+      await sql`
+        UPDATE public.books
+        SET available_stock = LEAST(total_stock, available_stock + 1),
+            updated_at = NOW()
+        WHERE id = ANY(${bookIds}::uuid[])
       `;
+    }
 
-      for (const item of pendingItems as { book_id: string }[]) {
-        await sql`
-          UPDATE public.books
-          SET available_stock = LEAST(total_stock, available_stock + 1),
-              updated_at = NOW()
-          WHERE id = ${item.book_id}
-        `;
-      }
-
+    // Gunakan nilai enum yang valid ('rejected'), BUKAN 'cancelled' yang ilegal di request_item_status
+    if (req.status === 'pending') {
       await sql`
         UPDATE public.loan_request_items
-        SET status = 'cancelled'
-        WHERE request_id = ${requestId}
+        SET status = 'rejected',
+            rejection_reason = 'Dibatalkan oleh pemohon.'
+        WHERE request_id = ${idCheck.data}
+          AND status = 'pending'
       `;
-    }
-
-    // Jika sebelumnya status approved, kembalikan stok buku yang di-hold
-    if (req.status === 'approved') {
-      const approvedItems = await sql`
-        SELECT book_id FROM public.loan_request_items
-        WHERE request_id = ${requestId} AND status = 'approved'
-      `;
-
-      for (const item of approvedItems as { book_id: string }[]) {
-        await sql`
-          UPDATE public.books
-          SET available_stock = LEAST(total_stock, available_stock + 1),
-              updated_at = NOW()
-          WHERE id = ${item.book_id}
-        `;
-      }
-
+    } else {
       await sql`
         UPDATE public.pickup_passes
         SET status = 'cancelled'
-        WHERE request_id = ${requestId}
+        WHERE request_id = ${idCheck.data}
+          AND status = 'active'
       `;
     }
 
-    await sql`
-      UPDATE public.loan_requests
-      SET status = 'cancelled'
-      WHERE id = ${requestId}
-    `;
-
-    revalidatePath(`/requests/${requestId}`);
-    revalidatePath('/requests');
-    revalidatePath('/catalog');
-    revalidatePath('/admin/requests');
-    revalidatePath(`/admin/requests/${requestId}`);
-    revalidatePath('/admin/dashboard');
-    revalidatePath('/admin/books');
-
+    revalidateRequestPaths(idCheck.data);
     return { success: true };
   } catch (err: unknown) {
-    console.error('Error cancelling loan request:', err);
-    const message = err instanceof Error ? err.message : 'Gagal membatalkan pengajuan.';
-    return { success: false, error: message };
+    return {
+      success: false,
+      error: toSafeActionError(
+        err,
+        'Gagal membatalkan pengajuan.',
+        'cancelLoanRequest'
+      ),
+    };
   }
 }
-

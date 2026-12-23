@@ -1,14 +1,14 @@
 'use client';
 
-import { useRef, useEffect } from 'react';
+import { useRef, useEffect, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { Search, X } from 'lucide-react';
 
 interface SearchInputProps {
-  value: string;
-  onChange: (value: string) => void;
-  placeholder?: string;
-  className?: string;
-  enableShortcut?: boolean;
+  readonly value: string;
+  readonly onChange: (value: string) => void;
+  readonly placeholder?: string;
+  readonly className?: string;
+  readonly enableShortcut?: boolean;
 }
 
 export function SearchInput({
@@ -17,15 +17,13 @@ export function SearchInput({
   placeholder = 'Cari berdasarkan judul, penulis, atau ISBN...',
   className = '',
   enableShortcut = true,
-}: SearchInputProps) {
+}: Readonly<SearchInputProps>) {
   const inputRef = useRef<HTMLInputElement>(null);
 
-  // Keyboard shortcut: Tekan '/' untuk langsung fokus ke searchbar
   useEffect(() => {
     if (!enableShortcut) return;
 
     const handleKeyDown = (e: KeyboardEvent) => {
-      // Abaikan jika user sedang mengetik di input, textarea, atau modal lain
       const target = e.target as HTMLElement;
       if (
         target.tagName === 'INPUT' ||
@@ -45,7 +43,7 @@ export function SearchInput({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [enableShortcut]);
 
-  const handleInputKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+  const handleInputKeyDown = (e: ReactKeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Escape') {
       onChange('');
       inputRef.current?.blur();
@@ -54,19 +52,22 @@ export function SearchInput({
 
   return (
     <div className={`relative flex items-center ${className}`}>
-      <Search className="absolute left-3 w-4 h-4 text-muted pointer-events-none" />
+      <Search
+        className="absolute left-3 w-4 h-4 text-muted pointer-events-none"
+        aria-hidden="true"
+      />
       <input
         ref={inputRef}
-        type="text"
+        type="search"
         value={value}
         onChange={(e) => onChange(e.target.value)}
         onKeyDown={handleInputKeyDown}
         placeholder={placeholder}
-        className="w-full pl-9 pr-14 py-2 text-xs rounded-xl border border-border bg-surface text-foreground placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary transition-colors duration-150 shadow-2xs"
+        aria-label={placeholder}
+        className="w-full h-10 pl-9 pr-12 text-base sm:text-xs rounded-xl border border-border bg-surface text-foreground placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary transition-colors duration-150 shadow-2xs"
       />
 
-      {/* Tombol Bersihkan atau Petunjuk Shortcut */}
-      <div className="absolute right-2.5 flex items-center">
+      <div className="absolute right-2 flex items-center">
         {value ? (
           <button
             type="button"
@@ -74,21 +75,23 @@ export function SearchInput({
               onChange('');
               inputRef.current?.focus();
             }}
-            className="p-1 rounded-md text-muted hover:text-foreground hover:bg-surface-secondary transition-colors cursor-pointer"
+            className="p-1.5 rounded-md text-muted hover:text-foreground hover:bg-surface-secondary transition-colors cursor-pointer"
             title="Bersihkan pencarian (Esc)"
             aria-label="Bersihkan pencarian"
           >
-            <X className="w-3.5 h-3.5" />
+            <X className="w-3.5 h-3.5" aria-hidden="true" />
           </button>
         ) : (
           enableShortcut && (
-            <kbd
+            <button
+              type="button"
               onClick={() => inputRef.current?.focus()}
               className="hidden sm:inline-flex items-center justify-center px-1.5 py-0.5 text-xs text-muted font-mono bg-surface-secondary border border-border rounded-md cursor-pointer select-none"
               title="Tekan tombol '/' untuk mencari cepat"
+              aria-label="Fokus ke kolom pencarian"
             >
-              /
-            </kbd>
+              <kbd>/</kbd>
+            </button>
           )
         )}
       </div>

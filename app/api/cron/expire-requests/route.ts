@@ -1,12 +1,10 @@
 import { NextResponse, type NextRequest } from 'next/server';
+import { verifyCronAuthorization } from '@/lib/auth/cron';
 import { processExpiredRequests } from '@/lib/services/request-expiry';
 
 export async function GET(request: NextRequest) {
-  // Verifikasi Bearer Token Cron Secret jika dikonfigurasi
-  const authHeader = request.headers.get('authorization');
-  if (process.env.CRON_SECRET && authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
+  const authError = verifyCronAuthorization(request);
+  if (authError) return authError;
 
   try {
     const result = await processExpiredRequests();
@@ -16,8 +14,7 @@ export async function GET(request: NextRequest) {
       ...result,
     });
   } catch (err: unknown) {
-    console.error('Error in expire-requests cron route:', err);
-    const message = err instanceof Error ? err.message : 'Internal server error';
-    return NextResponse.json({ error: message }, { status: 500 });
+    console.error('[Lexora Cron] Error in expire-requests:', err);
+    return NextResponse.json({ error: 'Gagal memproses pengajuan kedaluwarsa.' }, { status: 500 });
   }
 }

@@ -2,21 +2,31 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
+import Link from 'next/link';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { bookSchema, BookInput } from '@/lib/validations/book.schema';
-import { Category, Book } from '@/types';
+import { ArrowLeft } from 'lucide-react';
+import { bookSchema, type BookInput } from '@/lib/validations/book.schema';
+import type { Category, Book } from '@/types';
 import { createBook, updateBook } from '@/app/actions/books';
-import { AlertCircle, ArrowLeft } from 'lucide-react';
-import Link from 'next/link';
+import { AlertBanner } from '@/components/shared/AlertBanner';
 
 interface BookFormProps {
-  categories: Category[];
-  initialData?: Book | null;
-  isEditing?: boolean;
+  readonly categories: Category[];
+  readonly initialData?: Book | null;
+  readonly isEditing?: boolean;
 }
 
-export function BookForm({ categories, initialData, isEditing = false }: BookFormProps) {
+function getBookSubmitLabel(isLoading: boolean, isEditing: boolean): string {
+  if (isLoading) return 'Menyimpan...';
+  return isEditing ? 'Simpan Perubahan' : 'Tambahkan Buku';
+}
+
+export function BookForm({
+  categories,
+  initialData,
+  isEditing = false,
+}: Readonly<BookFormProps>) {
   const router = useRouter();
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
@@ -53,9 +63,10 @@ export function BookForm({ categories, initialData, isEditing = false }: BookFor
     setErrorMsg(null);
 
     try {
-      const res = isEditing && initialData
-        ? await updateBook(initialData.id, values)
-        : await createBook(values);
+      const res =
+        isEditing && initialData
+          ? await updateBook(initialData.id, values)
+          : await createBook(values);
 
       if (!res.success) {
         setErrorMsg(res.error || 'Gagal menyimpan data buku.');
@@ -64,9 +75,8 @@ export function BookForm({ categories, initialData, isEditing = false }: BookFor
 
       router.push('/admin/books');
       router.refresh();
-    } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : 'Gagal menyimpan data buku.';
-      setErrorMsg(message);
+    } catch {
+      setErrorMsg('Gagal menyimpan data buku.');
     } finally {
       setIsLoading(false);
     }
@@ -76,70 +86,98 @@ export function BookForm({ categories, initialData, isEditing = false }: BookFor
     <div className="space-y-6 max-w-3xl">
       <Link
         href="/admin/books"
-        className="inline-flex items-center gap-1.5 text-xs font-medium text-foreground hover:text-foreground transition-colors"
+        className="inline-flex items-center gap-1.5 text-xs font-medium text-muted hover:text-foreground transition-colors"
       >
-        <ArrowLeft className="w-3.5 h-3.5" />
-        Kembali ke Daftar Buku
+        <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
+        <span>Kembali ke Daftar Buku</span>
       </Link>
 
       <form
         onSubmit={handleSubmit(onSubmit)}
+        noValidate
         className="p-6 sm:p-8 rounded-2xl border border-border bg-surface shadow-xs space-y-5"
       >
-        {errorMsg && (
-          <div className="p-4 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/50 flex items-start gap-3 text-xs text-red-600 dark:text-red-400">
-            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-            <span>{errorMsg}</span>
-          </div>
-        )}
+        {errorMsg && <AlertBanner type="error" message={errorMsg} />}
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div className="sm:col-span-2">
-            <label className="block text-xs font-medium text-foreground mb-1">
+            <label
+              htmlFor="book-title"
+              className="block text-xs font-medium text-foreground mb-1.5"
+            >
               Judul Buku *
             </label>
             <input
+              id="book-title"
               type="text"
+              aria-invalid={Boolean(errors.title)}
               {...register('title')}
               placeholder="Contoh: Clean Architecture"
-              className="w-full px-3.5 py-2 text-sm rounded-lg border border-border bg-surface text-foreground focus:outline-none focus:ring-2 focus:ring-indigo-600"
+              className="w-full h-11 px-3.5 text-base sm:text-sm rounded-xl border border-border bg-surface text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
             />
-            {errors.title && <p className="text-xs text-red-500 mt-1">{errors.title.message}</p>}
+            {errors.title && (
+              <p className="text-xs text-rose-600 dark:text-rose-400 mt-1">
+                {errors.title.message}
+              </p>
+            )}
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-foreground mb-1">
+            <label
+              htmlFor="book-author"
+              className="block text-xs font-medium text-foreground mb-1.5"
+            >
               Pengarang / Penulis *
             </label>
             <input
+              id="book-author"
               type="text"
+              aria-invalid={Boolean(errors.author)}
               {...register('author')}
               placeholder="Contoh: Robert C. Martin"
-              className="w-full px-3.5 py-2 text-sm rounded-lg border border-border bg-surface text-foreground focus:outline-none focus:ring-2 focus:ring-indigo-600"
+              className="w-full h-11 px-3.5 text-base sm:text-sm rounded-xl border border-border bg-surface text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
             />
-            {errors.author && <p className="text-xs text-red-500 mt-1">{errors.author.message}</p>}
+            {errors.author && (
+              <p className="text-xs text-rose-600 dark:text-rose-400 mt-1">
+                {errors.author.message}
+              </p>
+            )}
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-foreground mb-1">
+            <label
+              htmlFor="book-isbn"
+              className="block text-xs font-medium text-foreground mb-1.5"
+            >
               Nomor ISBN *
             </label>
             <input
+              id="book-isbn"
               type="text"
+              aria-invalid={Boolean(errors.isbn)}
               {...register('isbn')}
               placeholder="Contoh: 978-0134494166"
-              className="w-full px-3.5 py-2 text-sm rounded-lg border border-border bg-surface text-foreground font-mono focus:outline-none focus:ring-2 focus:ring-indigo-600"
+              className="w-full h-11 px-3.5 text-base sm:text-sm rounded-xl border border-border bg-surface text-foreground lib-index-label focus:outline-none focus:ring-2 focus:ring-primary"
             />
-            {errors.isbn && <p className="text-xs text-red-500 mt-1">{errors.isbn.message}</p>}
+            {errors.isbn && (
+              <p className="text-xs text-rose-600 dark:text-rose-400 mt-1">
+                {errors.isbn.message}
+              </p>
+            )}
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-foreground mb-1">
+            <label
+              htmlFor="book-category"
+              className="block text-xs font-medium text-foreground mb-1.5"
+            >
               Kategori Koleksi *
             </label>
             <select
+              id="book-category"
+              aria-invalid={Boolean(errors.categoryId)}
               {...register('categoryId')}
-              className="w-full px-3.5 py-2 text-sm rounded-lg border border-border bg-surface text-foreground focus:outline-none focus:ring-2 focus:ring-indigo-600"
+              className="w-full h-11 px-3.5 text-base sm:text-sm rounded-xl border border-border bg-surface text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
             >
               <option value="">Pilih Kategori</option>
               {categories.map((c) => (
@@ -148,66 +186,103 @@ export function BookForm({ categories, initialData, isEditing = false }: BookFor
                 </option>
               ))}
             </select>
-            {errors.categoryId && <p className="text-xs text-red-500 mt-1">{errors.categoryId.message}</p>}
+            {errors.categoryId && (
+              <p className="text-xs text-rose-600 dark:text-rose-400 mt-1">
+                {errors.categoryId.message}
+              </p>
+            )}
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-foreground mb-1">
+            <label
+              htmlFor="book-publisher"
+              className="block text-xs font-medium text-foreground mb-1.5"
+            >
               Penerbit
             </label>
             <input
+              id="book-publisher"
               type="text"
               {...register('publisher')}
               placeholder="Contoh: Prentice Hall"
-              className="w-full px-3.5 py-2 text-sm rounded-lg border border-border bg-surface text-foreground focus:outline-none focus:ring-2 focus:ring-indigo-600"
+              className="w-full h-11 px-3.5 text-base sm:text-sm rounded-xl border border-border bg-surface text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-foreground mb-1">
+            <label
+              htmlFor="book-year"
+              className="block text-xs font-medium text-foreground mb-1.5"
+            >
               Tahun Terbit
             </label>
             <input
+              id="book-year"
               type="number"
+              inputMode="numeric"
               {...register('publishedYear')}
               placeholder="Contoh: 2018"
-              className="w-full px-3.5 py-2 text-sm rounded-lg border border-border bg-surface text-foreground focus:outline-none focus:ring-2 focus:ring-indigo-600"
+              className="w-full h-11 px-3.5 text-base sm:text-sm rounded-xl border border-border bg-surface text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-foreground mb-1">
+            <label
+              htmlFor="book-price"
+              className="block text-xs font-medium text-foreground mb-1.5"
+            >
               Harga Buku (Nilai Ganti Rugi) *
             </label>
             <input
+              id="book-price"
               type="number"
+              inputMode="numeric"
+              aria-invalid={Boolean(errors.price)}
               {...register('price')}
               placeholder="150000"
-              className="w-full px-3.5 py-2 text-sm rounded-lg border border-border bg-surface text-foreground font-mono focus:outline-none focus:ring-2 focus:ring-indigo-600"
+              className="w-full h-11 px-3.5 text-base sm:text-sm rounded-xl border border-border bg-surface text-foreground tabular-nums focus:outline-none focus:ring-2 focus:ring-primary"
             />
-            {errors.price && <p className="text-xs text-red-500 mt-1">{errors.price.message}</p>}
+            {errors.price && (
+              <p className="text-xs text-rose-600 dark:text-rose-400 mt-1">
+                {errors.price.message}
+              </p>
+            )}
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-foreground mb-1">
+            <label
+              htmlFor="book-stock"
+              className="block text-xs font-medium text-foreground mb-1.5"
+            >
               Total Stok Buku Fisik *
             </label>
             <input
+              id="book-stock"
               type="number"
+              inputMode="numeric"
+              aria-invalid={Boolean(errors.totalStock)}
               {...register('totalStock')}
               placeholder="5"
-              className="w-full px-3.5 py-2 text-sm rounded-lg border border-border bg-surface text-foreground focus:outline-none focus:ring-2 focus:ring-indigo-600"
+              className="w-full h-11 px-3.5 text-base sm:text-sm rounded-xl border border-border bg-surface text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
             />
-            {errors.totalStock && <p className="text-xs text-red-500 mt-1">{errors.totalStock.message}</p>}
+            {errors.totalStock && (
+              <p className="text-xs text-rose-600 dark:text-rose-400 mt-1">
+                {errors.totalStock.message}
+              </p>
+            )}
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-foreground mb-1">
+            <label
+              htmlFor="book-status"
+              className="block text-xs font-medium text-foreground mb-1.5"
+            >
               Status Katalog
             </label>
             <select
+              id="book-status"
               {...register('status')}
-              className="w-full px-3.5 py-2 text-sm rounded-lg border border-border bg-surface text-foreground focus:outline-none focus:ring-2 focus:ring-indigo-600"
+              className="w-full h-11 px-3.5 text-base sm:text-sm rounded-xl border border-border bg-surface text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
             >
               <option value="active">Aktif (Tampil di Katalog)</option>
               <option value="inactive">Nonaktif</option>
@@ -215,27 +290,40 @@ export function BookForm({ categories, initialData, isEditing = false }: BookFor
           </div>
 
           <div className="sm:col-span-2">
-            <label className="block text-xs font-medium text-foreground mb-1">
-              URL Gambar Sampul (Cover URL)
+            <label
+              htmlFor="book-cover-url"
+              className="block text-xs font-medium text-foreground mb-1.5"
+            >
+              URL / Path Gambar Sampul (Cover)
             </label>
             <input
-              type="url"
+              id="book-cover-url"
+              type="text"
+              aria-invalid={Boolean(errors.coverUrl)}
               {...register('coverUrl')}
-              placeholder="https://images.unsplash.com/..."
-              className="w-full px-3.5 py-2 text-sm rounded-lg border border-border bg-surface text-foreground focus:outline-none focus:ring-2 focus:ring-indigo-600"
+              placeholder="/covers/clean-code.jpg atau https://images.unsplash.com/..."
+              className="w-full h-11 px-3.5 text-base sm:text-sm rounded-xl border border-border bg-surface text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
             />
-            {errors.coverUrl && <p className="text-xs text-red-500 mt-1">{errors.coverUrl.message}</p>}
+            {errors.coverUrl && (
+              <p className="text-xs text-rose-600 dark:text-rose-400 mt-1">
+                {errors.coverUrl.message}
+              </p>
+            )}
           </div>
 
           <div className="sm:col-span-2">
-            <label className="block text-xs font-medium text-foreground mb-1">
+            <label
+              htmlFor="book-description"
+              className="block text-xs font-medium text-foreground mb-1.5"
+            >
               Sinopsis / Deskripsi Buku
             </label>
             <textarea
+              id="book-description"
               rows={4}
               {...register('description')}
               placeholder="Tuliskan ringkasan isi buku..."
-              className="w-full px-3.5 py-2 text-sm rounded-lg border border-border bg-surface text-foreground focus:outline-none focus:ring-2 focus:ring-indigo-600"
+              className="w-full px-3.5 py-2.5 text-base sm:text-sm rounded-xl border border-border bg-surface text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
             />
           </div>
         </div>
@@ -243,16 +331,16 @@ export function BookForm({ categories, initialData, isEditing = false }: BookFor
         <div className="pt-4 border-t border-border flex items-center justify-end gap-3">
           <Link
             href="/admin/books"
-            className="px-4 py-2 text-xs font-semibold rounded-lg border border-border hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+            className="h-10 px-4 inline-flex items-center text-xs font-semibold rounded-xl border border-border hover:bg-surface-secondary transition-colors"
           >
             Batal
           </Link>
           <button
             type="submit"
             disabled={isLoading}
-            className="px-5 py-2 text-xs font-semibold rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white transition-colors disabled:opacity-50"
+            className="h-10 px-5 text-xs font-semibold rounded-xl bg-primary hover:bg-primary-hover text-white transition-colors disabled:opacity-50 cursor-pointer"
           >
-            {isLoading ? 'Menyimpan...' : isEditing ? 'Simpan Perubahan' : 'Tambahkan Buku'}
+            {getBookSubmitLabel(isLoading, isEditing)}
           </button>
         </div>
       </form>

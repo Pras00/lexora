@@ -1,3 +1,4 @@
+import type { Metadata } from 'next';
 import Link from 'next/link';
 import { getCurrentUser } from '@/lib/auth';
 import { sql } from '@/lib/db/neon';
@@ -15,6 +16,10 @@ import {
   QrCode,
   Calendar,
 } from 'lucide-react';
+
+export const metadata: Metadata = {
+  title: 'Dashboard Anggota — Lexora',
+};
 
 interface BookInfo {
   title: string;

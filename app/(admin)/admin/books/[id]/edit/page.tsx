@@ -1,29 +1,40 @@
+import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
-import { sql } from '@/lib/db/neon';
+import { queryRows } from '@/lib/db/neon';
+import { uuidSchema } from '@/lib/validations/common.schema';
 import { BookForm } from '@/components/books/BookForm';
 import { PageHeader } from '@/components/shared/PageHeader';
-import { Book, Category } from '@/types';
+import type { Book, Category } from '@/types';
+
+export const metadata: Metadata = {
+  title: 'Edit Buku — Admin Lexora',
+};
 
 interface EditBookPageProps {
-  params: Promise<{ id: string }>;
+  readonly params: Promise<{ id: string }>;
 }
 
-export default async function EditBookPage({ params }: EditBookPageProps) {
+export default async function EditBookPage({
+  params,
+}: Readonly<EditBookPageProps>) {
   const { id } = await params;
+  if (!uuidSchema.safeParse(id).success) {
+    notFound();
+  }
 
   let book: Book | null = null;
   let categories: Category[] = [];
 
   try {
     const [bookRows, catRows] = await Promise.all([
-      sql`SELECT * FROM books WHERE id::text = ${id} LIMIT 1`,
-      sql`SELECT * FROM categories ORDER BY name ASC`,
+      queryRows<Book>`SELECT * FROM public.books WHERE id = ${id}::uuid LIMIT 1`,
+      queryRows<Category>`SELECT * FROM public.categories ORDER BY name ASC`,
     ]);
 
-    if (bookRows && bookRows.length > 0) book = bookRows[0] as unknown as Book;
-    if (catRows) categories = catRows as unknown as Category[];
+    book = bookRows[0] ?? null;
+    categories = catRows;
   } catch (err) {
-    console.warn('Error fetching book for edit from NeonDB:', err);
+    console.warn('[Lexora] Error fetching book for edit from NeonDB:', err);
   }
 
   if (!book) {

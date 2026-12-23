@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { ArrowRight, MapPin, X } from 'lucide-react';
-import { useStage } from '@/hooks/use-stage';
+import { useStage } from '@/lib/hooks/use-stage';
 import { CollectorBookCover } from '../CollectorBookCover';
 import { shelfChoreography } from './choreography';
 import type { ShelfBook } from '../types';
@@ -13,7 +13,16 @@ interface ShelfSectionProps {
   isAuthenticated: boolean;
 }
 
-export function ShelfSection({ books, isAuthenticated }: ShelfSectionProps) {
+function getBookStampClass(idx: number): string {
+  if (idx % 3 === 0) return 'bg-lib-sage text-white -rotate-3';
+  if (idx % 3 === 1) return 'bg-lib-vermilion text-white rotate-2';
+  return 'bg-lib-cobalt text-white -rotate-2';
+}
+
+export function ShelfSection({
+  books,
+  isAuthenticated,
+}: Readonly<ShelfSectionProps>) {
   const [selectedBook, setSelectedBook] = useState<ShelfBook | null>(null);
 
   useEffect(() => {
@@ -84,17 +93,11 @@ export function ShelfSection({ books, isAuthenticated }: ShelfSectionProps) {
                 type="button"
                 onClick={() => setSelectedBook(book)}
                 aria-label={`Lihat detail buku ${book.title}`}
-                className="group relative w-76 sm:w-96 lg:w-112 shrink-0 text-left rounded-3xl bg-lib-paper border border-lib-line p-4 sm:p-5 shadow-md hover:shadow-xl transition-all duration-300 hover:-translate-y-1 flex items-center gap-4 sm:gap-5 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-lib-cobalt"
+                className="group relative w-76 sm:w-96 lg:w-md shrink-0 text-left rounded-3xl bg-lib-paper border border-lib-line p-4 sm:p-5 shadow-md hover:shadow-xl transition-all duration-300 hover:-translate-y-1 flex items-center gap-4 sm:gap-5 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-lib-cobalt"
               >
                 {/* WEFLASH-inspired Tilted Tactile Availability Stamp */}
                 <span
-                  className={`lib-index-label absolute -top-3 right-5 z-20 px-3 py-1 rounded-md text-xs font-bold shadow-sm transition-transform duration-200 group-hover:scale-105 ${
-                    idx % 3 === 0
-                      ? 'bg-lib-sage text-white -rotate-3'
-                      : idx % 3 === 1
-                        ? 'bg-lib-vermilion text-white rotate-2'
-                        : 'bg-lib-cobalt text-white -rotate-2'
-                  }`}
+                  className={`lib-index-label absolute -top-3 right-5 z-20 px-3 py-1 rounded-md text-xs font-bold shadow-sm transition-transform duration-200 group-hover:scale-105 ${getBookStampClass(idx)}`}
                 >
                   {idx % 3 === 1 ? 'FAVORIT PEMBACA' : 'SIAP DI RAK'}
                 </span>
@@ -170,17 +173,19 @@ export function ShelfSection({ books, isAuthenticated }: ShelfSectionProps) {
 
         {/* Interactive Book Inspector Modal */}
         {selectedBook && (
-          <div
-            role="dialog"
+          <dialog
+            open
             aria-modal="true"
             aria-label={`Detail buku ${selectedBook.title}`}
-            className="absolute inset-0 z-40 bg-lib-ink/55 backdrop-blur-xs flex items-center justify-center p-4 sm:p-6"
-            onClick={() => setSelectedBook(null)}
+            className="absolute inset-0 z-40 m-0 h-full w-full max-h-none max-w-none bg-lib-ink/55 backdrop-blur-xs flex items-center justify-center p-4 sm:p-6 border-0"
           >
-            <div
-              className="w-full max-w-lg rounded-3xl bg-lib-paper border border-lib-line p-5 sm:p-6 shadow-2xl text-lib-ink"
-              onClick={(e) => e.stopPropagation()}
-            >
+            <button
+              type="button"
+              aria-label="Tutup jendela detail buku"
+              onClick={() => setSelectedBook(null)}
+              className="absolute inset-0 w-full h-full cursor-default"
+            />
+            <div className="relative z-10 w-full max-w-lg rounded-3xl bg-lib-paper border border-lib-line p-5 sm:p-6 shadow-2xl text-lib-ink">
               <div className="flex items-start gap-4 sm:gap-5">
                 <div className="book-cover-frame relative w-24 sm:w-28 shrink-0 rounded-xl overflow-hidden bg-lib-stone shadow-md border border-lib-line">
                   <CollectorBookCover
@@ -250,7 +255,7 @@ export function ShelfSection({ books, isAuthenticated }: ShelfSectionProps) {
                 </Link>
               </div>
             </div>
-          </div>
+          </dialog>
         )}
       </div>
     </section>

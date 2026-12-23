@@ -12,7 +12,7 @@ import {
   ShoppingBag,
   TicketCheck,
 } from 'lucide-react';
-import { useStage } from '@/hooks/use-stage';
+import { useStage } from '@/lib/hooks/use-stage';
 import { scrollEngine } from '@/lib/scroll/engine';
 import { CollectorBookCover } from '../CollectorBookCover';
 import { getPhoneStep, phoneChoreography } from './choreography';
@@ -30,7 +30,7 @@ const STEPS = [
     idx: 1,
     num: '02',
     shortLabel: 'Reservasi 1 Klik',
-    title: 'Masukkan hingga 3 buku ke keranjang pinjam.',
+    title: 'Masukkan hingga 5 buku ke keranjang pinjam.',
     desc: 'Pilih durasi baca sampai 14 hari tanpa biaya reservasi. Kirim permintaan langsung dari ponselmu kapan saja.',
     jumpProgress: 0.46,
   },
@@ -359,7 +359,7 @@ export function PhoneSection() {
                     Rp 0 · 14 Hari
                   </p>
                   <p className="text-sm text-lib-muted mt-1">
-                    Pinjam hingga 3 buku sekaligus tanpa biaya reservasi dan tanpa mengisi formulir kertas.
+                    Pinjam hingga 5 buku sekaligus tanpa biaya reservasi dan tanpa mengisi formulir kertas.
                   </p>
                   <div className="mt-4 pt-3 border-t border-dashed border-lib-line flex items-center justify-between text-xs font-bold text-lib-ink">
                     <span>Perpanjangan mandiri</span>

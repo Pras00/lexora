@@ -1,85 +1,104 @@
 import { NextResponse, type NextRequest } from 'next/server';
-import { sql } from '@/lib/db/neon';
+import { verifyCronAuthorization } from '@/lib/auth/cron';
+import { queryRows, sql } from '@/lib/db/neon';
 import { calculateOverdueFine } from '@/lib/fine-calculator';
 
-export async function GET(request: NextRequest) {
-  const authHeader = request.headers.get('authorization');
-  if (process.env.CRON_SECRET && authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+interface OverdueItemRow {
+  id: string;
+  loan_id: string;
+  due_date: string;
+  user_id: string;
+}
+
+async function syncOverdueFineForItem(item: OverdueItemRow, now: Date): Promise<void> {
+  const { daysOverdue, fineAmount } = calculateOverdueFine(item.due_date, now);
+  if (fineAmount <= 0) return;
+
+  const existingFines = await queryRows<{ id: string }>`
+    SELECT id
+    FROM public.fines
+    WHERE loan_item_id = ${item.id} AND type = 'overdue'
+    LIMIT 1
+  `;
+
+  if (existingFines[0]) {
+    await sql`
+      UPDATE public.fines
+      SET amount = ${fineAmount},
+          days_overdue = ${daysOverdue}
+      WHERE id = ${existingFines[0].id}
+        AND status = 'unpaid'
+    `;
+  } else {
+    await sql`
+      INSERT INTO public.fines (
+        loan_item_id,
+        user_id,
+        type,
+        amount,
+        days_overdue,
+        status
+      ) VALUES (
+        ${item.id},
+        ${item.user_id},
+        'overdue',
+        ${fineAmount},
+        ${daysOverdue},
+        'unpaid'
+      )
+    `;
   }
+}
+
+export async function GET(request: NextRequest) {
+  const authError = verifyCronAuthorization(request);
+  if (authError) return authError;
 
   try {
     const now = new Date();
+    const nowIso = now.toISOString();
 
-    // Cari semua loan_item yang masih borrowed dan due_date < now
-    const overdueItems = await sql`
-      SELECT li.id, li.due_date, l.user_id
+    // Ambil item borrowed DAN overdue agar denda harian terus terbarui setelah Hari ke-1
+    const overdueItems = await queryRows<OverdueItemRow>`
+      SELECT li.id, li.loan_id, li.due_date, l.user_id
       FROM public.loan_items li
       JOIN public.loans l ON l.id = li.loan_id
-      WHERE li.status = 'borrowed' AND li.due_date < ${now.toISOString()}
+      WHERE li.status IN ('borrowed', 'overdue')
+        AND li.due_date < ${nowIso}
     `;
 
-    let updatedCount = 0;
+    if (overdueItems.length > 0) {
+      const itemIds = overdueItems.map((item) => item.id);
+      const loanIds = Array.from(new Set(overdueItems.map((item) => item.loan_id)));
 
-    for (const item of overdueItems as { id: string; due_date: string; user_id: string }[]) {
-      // Tandai status jadi overdue
       await sql`
         UPDATE public.loan_items
         SET status = 'overdue'
-        WHERE id = ${item.id}
+        WHERE id = ANY(${itemIds}::uuid[])
+          AND status = 'borrowed'
       `;
 
-      // Hitung denda keterlambatan
-      const { daysOverdue, fineAmount } = calculateOverdueFine(item.due_date, now);
+      await sql`
+        UPDATE public.loans
+        SET status = 'overdue'
+        WHERE id = ANY(${loanIds}::uuid[])
+          AND status = 'active'
+      `;
 
-      if (fineAmount > 0) {
-        // Cek apakah sudah ada record fine overdue untuk item ini
-        const existingFines = await sql`
-          SELECT id
-          FROM public.fines
-          WHERE loan_item_id = ${item.id} AND type = 'overdue'
-          LIMIT 1
-        `;
-
-        if (existingFines.length > 0) {
-          // Update nominal denda harian
-          await sql`
-            UPDATE public.fines
-            SET amount = ${fineAmount},
-                days_overdue = ${daysOverdue}
-            WHERE id = ${existingFines[0].id}
-          `;
-        } else {
-          // Buat denda baru
-          await sql`
-            INSERT INTO public.fines (
-              loan_item_id,
-              user_id,
-              type,
-              amount,
-              days_overdue,
-              status
-            ) VALUES (
-              ${item.id},
-              ${item.user_id},
-              'overdue',
-              ${fineAmount},
-              ${daysOverdue},
-              'unpaid'
-            )
-          `;
-        }
-      }
-      updatedCount++;
+      await Promise.all(
+        overdueItems.map((item) => syncOverdueFineForItem(item, now))
+      );
     }
 
     return NextResponse.json({
       success: true,
-      markedOverdueCount: updatedCount,
+      markedOverdueCount: overdueItems.length,
     });
   } catch (err: unknown) {
-    console.error('Cron mark-overdue error:', err);
-    const message = err instanceof Error ? err.message : 'Internal server error';
-    return NextResponse.json({ error: message }, { status: 500 });
+    console.error('[Lexora Cron] Error in mark-overdue:', err);
+    return NextResponse.json(
+      { error: 'Gagal memperbarui status keterlambatan dan denda.' },
+      { status: 500 }
+    );
   }
 }

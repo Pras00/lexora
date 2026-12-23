@@ -20,17 +20,94 @@ import {
 import { useCartStore } from '@/stores/cart.store';
 import { PageHeader } from '@/components/shared/PageHeader';
 import { EmptyState } from '@/components/shared/EmptyState';
+import { AlertBanner } from '@/components/shared/AlertBanner';
 import { createLoanRequest } from '@/app/actions/requests';
 import { getLatestBooksStock } from '@/app/actions/books';
+import { CIRCULATION_RULES } from '@/lib/constants/circulation';
 import { formatCurrency } from '@/lib/utils';
-import { BookWithCategory } from '@/types';
+import type { BookWithCategory } from '@/types';
 import { useMounted } from '@/lib/hooks/use-mounted';
 
 interface NewRequestClientProps {
-  existingHeldBooks?: number;
+  readonly existingHeldBooks?: number;
 }
 
-export function NewRequestClient({ existingHeldBooks = 0 }: NewRequestClientProps) {
+function SyncStatusBadge({
+  isSyncing,
+  lastSyncedAt,
+  onSync,
+}: Readonly<{
+  isSyncing: boolean;
+  lastSyncedAt: Date | null;
+  onSync: () => void;
+}>) {
+  if (isSyncing) {
+    return (
+      <span className="inline-flex items-center gap-1.5 text-xs text-muted">
+        <RefreshCw className="w-3 h-3 text-primary animate-spin" aria-hidden="true" />
+        <span>Menyinkronkan stok fisik...</span>
+      </span>
+    );
+  }
+  if (!lastSyncedAt) return null;
+  return (
+    <button
+      type="button"
+      onClick={onSync}
+      className="inline-flex items-center gap-1 text-xs text-muted hover:text-foreground transition-colors cursor-pointer"
+      title="Klik untuk menyinkronkan stok fisik terbaru dari rak"
+    >
+      <CheckCircle2 className="w-3 h-3 text-emerald-500" aria-hidden="true" />
+      <span>Stok live terverifikasi</span>
+      <RefreshCw className="w-2.5 h-2.5 ml-0.5 opacity-60" aria-hidden="true" />
+    </button>
+  );
+}
+
+function SubmitHelperText({
+  hasOutOfStock,
+  isFullQuota,
+  isOverQuota,
+  maxQuota,
+  remainingQuotaBeforeThis,
+}: Readonly<{
+  hasOutOfStock: boolean;
+  isFullQuota: boolean;
+  isOverQuota: boolean;
+  maxQuota: number;
+  remainingQuotaBeforeThis: number;
+}>) {
+  if (hasOutOfStock) {
+    return (
+      <p className="text-center text-xs text-rose-600 dark:text-rose-400 mt-2.5 font-semibold leading-relaxed">
+        Harap hapus buku yang stoknya habis di rak untuk melanjutkan pengajuan.
+      </p>
+    );
+  }
+  if (isFullQuota) {
+    return (
+      <p className="text-center text-xs text-amber-600 dark:text-amber-400 mt-2.5 font-semibold leading-relaxed">
+        Batas kuota maksimal ({maxQuota} buku) sudah penuh. Kembalikan buku aktif untuk meminjam lagi.
+      </p>
+    );
+  }
+  if (isOverQuota) {
+    return (
+      <p className="text-center text-xs text-rose-600 dark:text-rose-400 mt-2.5 font-semibold leading-relaxed">
+        Pengajuan melebihi kuota tersedia ({remainingQuotaBeforeThis} buku). Harap kurangi isi keranjang.
+      </p>
+    );
+  }
+  return (
+    <p className="text-center text-xs text-muted mt-2.5 leading-relaxed">
+      Buku langsung di-hold aman untuk Anda. Pustakawan akan memverifikasi dalam waktu 2 hari kerja.
+    </p>
+  );
+}
+
+export function NewRequestClient({
+  existingHeldBooks = 0,
+}: Readonly<NewRequestClientProps>) {
   const router = useRouter();
   const { items, removeItem, clearCart, syncBooks } = useCartStore();
   const mounted = useMounted();
@@ -99,7 +176,7 @@ export function NewRequestClient({ existingHeldBooks = 0 }: NewRequestClientProp
     );
   }
 
-  const maxQuota = 5;
+  const maxQuota = CIRCULATION_RULES.MAX_ACTIVE_BOOKS;
   const totalSelected = items.length;
   const remainingQuotaBeforeThis = Math.max(0, maxQuota - existingHeldBooks);
   const totalCommittedQuota = existingHeldBooks + totalSelected;
@@ -137,8 +214,7 @@ export function NewRequestClient({ existingHeldBooks = 0 }: NewRequestClientProp
 
       if (!res.success) {
         setErrorMsg(res.error || 'Gagal membuat pengajuan peminjaman.');
-        // Segarkan ulang stok jika server menolak karena kehabisan stok
-        syncCartStock();
+        void syncCartStock();
         return;
       }
 
@@ -162,12 +238,7 @@ export function NewRequestClient({ existingHeldBooks = 0 }: NewRequestClientProp
         description="Periksa kembali buku pilihan Anda sebelum mengirimkan pengajuan reservasi fisik ke loket sirkulasi."
       />
 
-      {errorMsg && (
-        <div className="p-4 rounded-2xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/50 flex items-start gap-3 text-xs md:text-sm text-red-600 dark:text-red-400">
-          <AlertCircle className="w-5 h-5 shrink-0 mt-0.5" />
-          <span>{errorMsg}</span>
-        </div>
-      )}
+      {errorMsg && <AlertBanner type="error" message={errorMsg} />}
 
       {/* Peringatan Jika Kuota Penuh */}
       {isFullQuota && (
@@ -230,23 +301,13 @@ export function NewRequestClient({ existingHeldBooks = 0 }: NewRequestClientProp
               </span>
 
               {/* Status Sinkronisasi Stok Live */}
-              {isSyncing ? (
-                <span className="inline-flex items-center gap-1.5 text-xs text-muted">
-                  <RefreshCw className="w-3 h-3 text-primary animate-spin" />
-                  <span>Menyinkronkan stok fisik...</span>
-                </span>
-              ) : lastSyncedAt ? (
-                <button
-                  type="button"
-                  onClick={syncCartStock}
-                  className="inline-flex items-center gap-1 text-xs text-muted hover:text-foreground transition-colors cursor-pointer"
-                  title="Klik untuk menyinkronkan stok fisik terbaru dari rak"
-                >
-                  <CheckCircle2 className="w-3 h-3 text-emerald-500" />
-                  <span>Stok live terverifikasi</span>
-                  <RefreshCw className="w-2.5 h-2.5 ml-0.5 opacity-60" />
-                </button>
-              ) : null}
+              <SyncStatusBadge
+                isSyncing={isSyncing}
+                lastSyncedAt={lastSyncedAt}
+                onSync={() => {
+                  void syncCartStock();
+                }}
+              />
             </div>
             <button
               type="button"
@@ -306,13 +367,13 @@ export function NewRequestClient({ existingHeldBooks = 0 }: NewRequestClientProp
                       </span>
                       {isOutOfStock ? (
                         <span className="inline-flex items-center gap-1.5 text-xs font-bold text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/50 px-2 py-0.5 rounded-full border border-rose-200 dark:border-rose-900/50">
-                          <span className="w-1.5 h-1.5 rounded-full bg-rose-500 animate-pulse" />
-                          Stok Habis di Rak (0)
+                          <span className="w-1.5 h-1.5 rounded-full bg-rose-500" aria-hidden="true" />
+                          <span>Stok Habis di Rak (0)</span>
                         </span>
                       ) : (
                         <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-600 dark:text-emerald-400">
-                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                          Tersedia {book.available_stock} di rak
+                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" aria-hidden="true" />
+                          <span>Tersedia {book.available_stock} di rak</span>
                         </span>
                       )}
                     </div>
@@ -329,7 +390,8 @@ export function NewRequestClient({ existingHeldBooks = 0 }: NewRequestClientProp
 
                     {/* Pengarang & Penerbit */}
                     <p className="text-xs text-muted font-medium mt-0.5 truncate">
-                      Karya <strong className="text-foreground">{book.author}</strong>
+                      <span>Karya </span>
+                      <strong className="text-foreground">{book.author}</strong>
                       {book.publisher ? ` · ${book.publisher}` : ''}
                       {book.published_year ? ` (${book.published_year})` : ''}
                     </p>
@@ -535,23 +597,13 @@ export function NewRequestClient({ existingHeldBooks = 0 }: NewRequestClientProp
                   </>
                 )}
               </button>
-              {hasOutOfStock ? (
-                <p className="text-center text-xs text-rose-600 dark:text-rose-400 mt-2.5 font-semibold leading-relaxed">
-                  Harap hapus buku yang stoknya habis di rak untuk melanjutkan pengajuan.
-                </p>
-              ) : isFullQuota ? (
-                <p className="text-center text-xs text-amber-600 dark:text-amber-400 mt-2.5 font-semibold leading-relaxed">
-                  Batas kuota maksimal ({maxQuota} buku) sudah penuh. Kembalikan buku aktif untuk meminjam lagi.
-                </p>
-              ) : isOverQuota ? (
-                <p className="text-center text-xs text-rose-600 dark:text-rose-400 mt-2.5 font-semibold leading-relaxed">
-                  Pengajuan melebihi kuota tersedia ({remainingQuotaBeforeThis} buku). Harap kurangi isi keranjang.
-                </p>
-              ) : (
-                <p className="text-center text-xs text-muted mt-2.5 leading-relaxed">
-                  Buku langsung di-hold aman untuk Anda. Pustakawan akan memverifikasi dalam waktu 2 hari kerja.
-                </p>
-              )}
+              <SubmitHelperText
+                hasOutOfStock={hasOutOfStock}
+                isFullQuota={isFullQuota}
+                isOverQuota={isOverQuota}
+                maxQuota={maxQuota}
+                remainingQuotaBeforeThis={remainingQuotaBeforeThis}
+              />
             </div>
           </div>
         </div>

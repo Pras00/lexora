@@ -7,18 +7,58 @@ import { PageHeader } from '@/components/shared/PageHeader';
 import { StatusBadge } from '@/components/shared/StatusBadge';
 import { SearchInput } from '@/components/shared/SearchInput';
 import { EmptyState } from '@/components/shared/EmptyState';
+import { AlertBanner } from '@/components/shared/AlertBanner';
+import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
 import { formatDate } from '@/lib/utils';
-import { Profile } from '@/types';
+import { CIRCULATION_RULES } from '@/lib/constants/circulation';
+import type { Profile } from '@/types';
 import { updateMemberStatus } from '@/app/actions/members';
 
 interface AdminMembersClientProps {
-  initialMembers: Profile[];
+  readonly initialMembers: Profile[];
 }
 
-export function AdminMembersClient({ initialMembers }: AdminMembersClientProps) {
+type TargetStatus = 'active' | 'suspended' | 'blocked';
+
+const STATUS_ACTION_COPY: Record<
+  TargetStatus,
+  { title: string; confirmLabel: string; verb: string; destructive: boolean }
+> = {
+  active: {
+    title: 'Aktifkan Kembali Anggota',
+    confirmLabel: 'Ya, Aktifkan',
+    verb: 'mengaktifkan kembali akun',
+    destructive: false,
+  },
+  suspended: {
+    title: 'Tangguhkan Anggota (7 Hari)',
+    confirmLabel: 'Ya, Suspend 7 Hari',
+    verb: 'menangguhkan selama 7 hari akun',
+    destructive: true,
+  },
+  blocked: {
+    title: 'Blokir Akun Anggota',
+    confirmLabel: 'Ya, Blokir Akun',
+    verb: 'memblokir akses akun',
+    destructive: true,
+  },
+};
+
+export function AdminMembersClient({
+  initialMembers,
+}: Readonly<AdminMembersClientProps>) {
   const router = useRouter();
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
+  const [pendingAction, setPendingAction] = useState<{
+    member: Profile;
+    nextStatus: TargetStatus;
+  } | null>(null);
+  const [isUpdating, setIsUpdating] = useState(false);
+  const [feedback, setFeedback] = useState<{
+    type: 'success' | 'error';
+    text: string;
+  } | null>(null);
 
   const filteredMembers = useMemo(() => {
     return initialMembers.filter((m) => {
@@ -28,25 +68,49 @@ export function AdminMembersClient({ initialMembers }: AdminMembersClientProps) 
         return (
           m.full_name.toLowerCase().includes(q) ||
           m.member_number.toLowerCase().includes(q) ||
-          (m.phone && m.phone.toLowerCase().includes(q))
+          Boolean(m.phone?.toLowerCase().includes(q))
         );
       }
       return true;
     });
   }, [initialMembers, search, statusFilter]);
 
-  const handleUpdateStatus = async (id: string, newStatus: 'active' | 'suspended' | 'blocked') => {
+  const handleConfirmStatusChange = async () => {
+    if (!pendingAction) return;
+    setIsUpdating(true);
+    setFeedback(null);
+
     try {
-      const res = await updateMemberStatus(id, newStatus);
+      const res = await updateMemberStatus(
+        pendingAction.member.id,
+        pendingAction.nextStatus
+      );
       if (!res.success) {
-        alert(res.error || 'Gagal memperbarui status anggota.');
+        setFeedback({
+          type: 'error',
+          text: res.error || 'Gagal memperbarui status anggota.',
+        });
         return;
       }
+      setFeedback({
+        type: 'success',
+        text: `Status akun ${pendingAction.member.full_name} berhasil diperbarui.`,
+      });
+      setPendingAction(null);
       router.refresh();
     } catch {
-      alert('Gagal memperbarui status anggota.');
+      setFeedback({
+        type: 'error',
+        text: 'Gagal memperbarui status anggota.',
+      });
+    } finally {
+      setIsUpdating(false);
     }
   };
+
+  const dialogCopy = pendingAction
+    ? STATUS_ACTION_COPY[pendingAction.nextStatus]
+    : null;
 
   return (
     <div className="space-y-6">
@@ -55,7 +119,8 @@ export function AdminMembersClient({ initialMembers }: AdminMembersClientProps) 
         description="Pantau status keaktifan kartu anggota dan riwayat kepatuhan sirkulasi."
       />
 
-      {/* Filter & Search */}
+      {feedback && <AlertBanner type={feedback.type} message={feedback.text} />}
+
       <div className="flex flex-col sm:flex-row items-center justify-between gap-4 p-4 rounded-2xl border border-border bg-surface">
         <div className="w-full sm:w-80">
           <SearchInput
@@ -66,10 +131,14 @@ export function AdminMembersClient({ initialMembers }: AdminMembersClientProps) 
         </div>
 
         <div className="flex items-center gap-3 w-full sm:w-auto">
+          <label htmlFor="member-status-filter" className="sr-only">
+            Filter status anggota
+          </label>
           <select
+            id="member-status-filter"
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
-            className="w-full sm:w-auto px-3 py-2 text-xs font-medium rounded-lg border border-border bg-surface text-foreground focus:outline-none focus:ring-2 focus:ring-indigo-600"
+            className="w-full sm:w-auto h-11 px-3 text-base sm:text-xs font-medium rounded-xl border border-border bg-surface text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
           >
             <option value="all">Semua Status</option>
             <option value="active">Aktif</option>
@@ -79,12 +148,11 @@ export function AdminMembersClient({ initialMembers }: AdminMembersClientProps) 
         </div>
       </div>
 
-      {/* Tabel Anggota */}
       {filteredMembers.length > 0 ? (
         <div className="rounded-2xl border border-border bg-surface overflow-hidden shadow-xs">
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
-              <thead className="bg-slate-50 dark:bg-slate-900/60 border-b border-border text-foreground uppercase font-semibold">
+              <thead className="bg-surface-secondary/70 border-b border-border text-muted uppercase font-semibold">
                 <tr>
                   <th className="px-5 py-3.5">Nama & No. Anggota</th>
                   <th className="px-5 py-3.5">Telepon</th>
@@ -96,54 +164,87 @@ export function AdminMembersClient({ initialMembers }: AdminMembersClientProps) 
               </thead>
               <tbody className="divide-y divide-border/60 text-foreground">
                 {filteredMembers.map((m) => (
-                  <tr key={m.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-900/30 transition-colors">
+                  <tr
+                    key={m.id}
+                    className="hover:bg-surface-secondary/40 transition-colors"
+                  >
                     <td className="px-5 py-4 font-semibold">
                       <div className="text-sm">{m.full_name}</div>
-                      <div className="text-[11px] font-mono text-indigo-600 dark:text-indigo-400">
+                      <div className="lib-index-label text-xs text-primary">
                         {m.member_number}
                       </div>
                     </td>
-                    <td className="px-5 py-4 text-foreground">
-                      {m.phone || '-'}
-                    </td>
-                    <td className="px-5 py-4 text-foreground">
+                    <td className="px-5 py-4 text-muted">{m.phone || '-'}</td>
+                    <td className="px-5 py-4 text-muted">
                       {formatDate(m.created_at)}
                     </td>
-                    <td className="px-5 py-4 font-medium">
-                      <span className={m.no_show_count >= 3 ? 'text-red-600 font-bold' : ''}>
-                        {m.no_show_count} / 3
+                    <td className="px-5 py-4 font-medium tabular-nums">
+                      <span
+                        className={
+                          m.no_show_count >=
+                          CIRCULATION_RULES.MAX_NO_SHOW_BEFORE_SUSPEND
+                            ? 'text-rose-600 dark:text-rose-400 font-bold'
+                            : ''
+                        }
+                      >
+                        {m.no_show_count} /{' '}
+                        {CIRCULATION_RULES.MAX_NO_SHOW_BEFORE_SUSPEND}
                       </span>
                     </td>
                     <td className="px-5 py-4">
                       <StatusBadge status={m.status} />
                     </td>
                     <td className="px-5 py-4 text-right">
-                      <div className="flex items-center justify-end gap-1.5">
-                        {m.status !== 'active' && (
-                          <button
-                            onClick={() => handleUpdateStatus(m.id, 'active')}
-                            className="px-2.5 py-1 text-xs rounded border border-emerald-300 text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/30 font-medium"
-                          >
-                            Aktifkan
-                          </button>
-                        )}
-                        {m.status === 'active' && (
-                          <button
-                            onClick={() => handleUpdateStatus(m.id, 'suspended')}
-                            className="px-2.5 py-1 text-xs rounded border border-amber-300 text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-950/30 font-medium"
-                          >
-                            Suspend 7 Hari
-                          </button>
-                        )}
-                        {m.status !== 'blocked' && (
-                          <button
-                            onClick={() => handleUpdateStatus(m.id, 'blocked')}
-                            className="px-2.5 py-1 text-xs rounded border border-red-300 text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30 font-medium"
-                          >
-                            Blokir
-                          </button>
-                        )}
-                      </div>
+                      {m.role === 'admin' ? (
+                        <span className="text-xs text-muted font-medium">
+                          Akun Pustakawan
+                        </span>
+                      ) : (
+                        <div className="flex items-center justify-end gap-1.5">
+                          {m.status !== 'active' && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setPendingAction({
+                                  member: m,
+                                  nextStatus: 'active',
+                                })
+                              }
+                              className="px-2.5 py-1.5 text-xs rounded-lg border border-emerald-300 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/30 font-medium cursor-pointer"
+                            >
+                              Aktifkan
+                            </button>
+                          )}
+                          {m.status === 'active' && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setPendingAction({
+                                  member: m,
+                                  nextStatus: 'suspended',
+                                })
+                              }
+                              className="px-2.5 py-1.5 text-xs rounded-lg border border-amber-300 dark:border-amber-800 text-amber-700 dark:text-amber-300 hover:bg-amber-50 dark:hover:bg-amber-950/30 font-medium cursor-pointer"
+                            >
+                              Suspend 7 Hari
+                            </button>
+                          )}
+                          {m.status !== 'blocked' && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setPendingAction({
+                                  member: m,
+                                  nextStatus: 'blocked',
+                                })
+                              }
+                              className="px-2.5 py-1.5 text-xs rounded-lg border border-rose-300 dark:border-rose-800 text-rose-700 dark:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/30 font-medium cursor-pointer"
+                            >
+                              Blokir
+                            </button>
+                          )}
+                        </div>
+                      )}
                     </td>
                   </tr>
                 ))}
@@ -158,6 +259,22 @@ export function AdminMembersClient({ initialMembers }: AdminMembersClientProps) 
           description="Data anggota tidak ditemukan untuk kriteria pencarian ini."
         />
       )}
+
+      <ConfirmDialog
+        isOpen={Boolean(pendingAction && dialogCopy)}
+        title={dialogCopy?.title || 'Ubah Status Anggota'}
+        message={
+          pendingAction && dialogCopy
+            ? `Apakah Anda yakin ingin ${dialogCopy.verb} "${pendingAction.member.full_name}" (${pendingAction.member.member_number})?`
+            : ''
+        }
+        confirmText={dialogCopy?.confirmLabel || 'Konfirmasi'}
+        cancelText="Batal"
+        isDestructive={dialogCopy?.destructive}
+        isLoading={isUpdating}
+        onConfirm={handleConfirmStatusChange}
+        onCancel={() => setPendingAction(null)}
+      />
     </div>
   );
 }

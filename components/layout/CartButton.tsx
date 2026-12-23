@@ -14,12 +14,13 @@ export function CartButton() {
   return (
     <Link
       href="/requests/new"
-      className="relative flex items-center justify-center w-9 h-9 rounded-lg border border-border bg-surface text-foreground hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors focus:outline-none"
+      className="relative flex items-center justify-center w-9 h-9 rounded-xl border border-border bg-surface text-foreground hover:bg-surface-secondary transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
       title="Keranjang Pengajuan Buku"
+      aria-label={`Keranjang pengajuan buku (${count} buku)`}
     >
-      <BookmarkCheck className="w-4 h-4 text-foreground" />
+      <BookmarkCheck className="w-4 h-4 text-foreground" aria-hidden="true" />
       {count > 0 && (
-        <span className="absolute -top-1 -right-1 flex items-center justify-center min-w-4 h-4 px-1 text-[10px] font-bold text-white bg-indigo-600 rounded-full animate-pulse">
+        <span className="absolute -top-1 -right-1 flex items-center justify-center min-w-4 h-4 px-1 text-xs font-bold text-white bg-primary rounded-full tabular-nums">
           {count}
         </span>
       )}

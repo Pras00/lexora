@@ -2,34 +2,16 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import {
-  LayoutDashboard,
-  BookOpen,
-  ClipboardList,
-  BookmarkCheck,
-  History,
-  AlertCircle,
-  User,
-} from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { LexoraLogo } from '@/components/shared/LexoraLogo';
-
-const navigation = [
-  { name: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
-  { name: 'Katalog Buku', href: '/catalog', icon: BookOpen },
-  { name: 'Pengajuan Saya', href: '/requests', icon: ClipboardList },
-  { name: 'Buku Dipinjam', href: '/loans', icon: BookmarkCheck },
-  { name: 'Riwayat Selesai', href: '/history', icon: History },
-  { name: 'Daftar Denda', href: '/fines', icon: AlertCircle },
-  { name: 'Profil Saya', href: '/profile', icon: User },
-];
+import { USER_NAVIGATION } from '@/lib/navigation';
+import { CIRCULATION_RULES } from '@/lib/constants/circulation';
 
 export function UserSidebar() {
   const pathname = usePathname();
 
   return (
-    <aside className="hidden md:flex flex-col w-64 bg-surface border-r border-border h-screen sticky top-0 shrink-0">
-      {/* Brand */}
+    <aside className="hidden md:flex flex-col w-64 bg-surface border-r border-border h-dvh sticky top-0 shrink-0">
       <Link
         href="/"
         title="Kembali ke Beranda"
@@ -38,13 +20,12 @@ export function UserSidebar() {
         <LexoraLogo size="md" />
       </Link>
 
-      {/* Navigation */}
-      <nav className="flex-1 py-6 px-4 overflow-y-auto">
+      <nav aria-label="Navigasi anggota" className="flex-1 py-6 px-4 overflow-y-auto">
         <p className="text-xs font-bold tracking-wider uppercase text-muted px-3 mb-3">
           Menu Utama
         </p>
         <div className="space-y-1">
-          {navigation.map((item) => {
+          {USER_NAVIGATION.map((item) => {
             const Icon = item.icon;
             const isActive =
               item.href === '/dashboard'
@@ -68,7 +49,9 @@ export function UserSidebar() {
                 <Icon
                   className={cn(
                     'w-4 h-4 shrink-0 transition-colors',
-                    isActive ? 'text-primary' : 'text-muted group-hover:text-foreground'
+                    isActive
+                      ? 'text-primary'
+                      : 'text-muted group-hover:text-foreground'
                   )}
                 />
                 <span>{item.name}</span>
@@ -78,15 +61,11 @@ export function UserSidebar() {
         </div>
       </nav>
 
-      {/* Sidebar footer */}
       <div className="p-4 border-t border-border">
         <div className="p-4 rounded-2xl bg-surface-secondary border border-border">
-          <p className="text-xs font-bold text-foreground mb-1">
-            Jam Layanan
-          </p>
-          <p className="text-xs font-medium text-muted">
-            Senin – Jumat<br />
-            08.00 – 16.30 WIB
+          <p className="text-xs font-bold text-foreground mb-1">Jam Layanan</p>
+          <p className="text-xs font-medium text-muted leading-relaxed">
+            {CIRCULATION_RULES.OPERATING_HOURS_LABEL}
           </p>
         </div>
       </div>

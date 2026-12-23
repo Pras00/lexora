@@ -20,7 +20,12 @@ interface MobileNavProps {
   isAdmin?: boolean;
 }
 
-export function MobileNav({ isOpen, onClose, navigation, isAdmin }: MobileNavProps) {
+export function MobileNav({
+  isOpen,
+  onClose,
+  navigation,
+  isAdmin,
+}: Readonly<MobileNavProps>) {
   const pathname = usePathname();
 
   return (
@@ -56,6 +61,7 @@ export function MobileNav({ isOpen, onClose, navigation, isAdmin }: MobileNavPro
                 <LexoraLogo size="sm" badge={isAdmin ? 'Admin' : undefined} />
               </Link>
               <button
+                type="button"
                 onClick={onClose}
                 className="p-1.5 rounded-lg text-muted hover:text-foreground hover:bg-surface-secondary transition-colors cursor-pointer"
                 aria-label="Tutup menu navigasi"

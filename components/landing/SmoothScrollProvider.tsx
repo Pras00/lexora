@@ -2,22 +2,20 @@
 
 import { useEffect, type ReactNode } from 'react';
 import Lenis from 'lenis';
-import gsap from 'gsap';
 import { scrollEngine } from '@/lib/scroll/engine';
 
 interface SmoothScrollProviderProps {
-  enabled: boolean;
-  children: ReactNode;
+  readonly enabled: boolean;
+  readonly children: ReactNode;
 }
 
 /**
- * Awwwards-grade inertial smooth scrolling powered by Lenis + GSAP Ticker.
- * Eliminates choppy Windows mouse-wheel notches while keeping native touch scroll natural.
+ * Inertial smooth scrolling powered by Lenis + native requestAnimationFrame.
  */
 export function SmoothScrollProvider({
   enabled,
   children,
-}: SmoothScrollProviderProps) {
+}: Readonly<SmoothScrollProviderProps>) {
   useEffect(() => {
     if (!enabled || typeof window === 'undefined') return;
 
@@ -35,15 +33,15 @@ export function SmoothScrollProvider({
     };
     lenis.on('scroll', onLenisScroll);
 
-    const tickLenis = (timeSeconds: number) => {
-      lenis.raf(timeSeconds * 1000);
+    let rafId = 0;
+    const raf = (time: number) => {
+      lenis.raf(time);
+      rafId = window.requestAnimationFrame(raf);
     };
-
-    gsap.ticker.add(tickLenis);
-    gsap.ticker.lagSmoothing(0);
+    rafId = window.requestAnimationFrame(raf);
 
     return () => {
-      gsap.ticker.remove(tickLenis);
+      window.cancelAnimationFrame(rafId);
       lenis.off('scroll', onLenisScroll);
       scrollEngine.setLenis(null);
       lenis.destroy();

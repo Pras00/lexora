@@ -126,7 +126,7 @@ CREATE TABLE IF NOT EXISTS public.books (
     published_year INT,
     description TEXT,
     cover_url TEXT,
-    price NUMERIC(12, 2) NOT NULL DEFAULT 0,
+    price NUMERIC(12, 2) NOT NULL DEFAULT 0 CHECK (price >= 0),
     total_stock INT DEFAULT 1 NOT NULL CHECK (total_stock >= 0),
     available_stock INT DEFAULT 1 NOT NULL CHECK (available_stock >= 0 AND available_stock <= total_stock),
     status book_status DEFAULT 'active' NOT NULL,
@@ -155,7 +155,8 @@ CREATE TABLE IF NOT EXISTS public.loan_request_items (
     request_id UUID REFERENCES public.loan_requests(id) ON DELETE CASCADE NOT NULL,
     book_id UUID REFERENCES public.books(id) ON DELETE RESTRICT NOT NULL,
     status request_item_status DEFAULT 'pending' NOT NULL,
-    rejection_reason TEXT
+    rejection_reason TEXT,
+    UNIQUE(request_id, book_id)
 );
 
 -- 9. TABEL PICKUP PASSES
@@ -223,7 +224,7 @@ CREATE TABLE IF NOT EXISTS public.fines (
     loan_item_id UUID REFERENCES public.loan_items(id) ON DELETE RESTRICT NOT NULL,
     user_id UUID REFERENCES public.profiles(id) ON DELETE RESTRICT NOT NULL,
     type fine_type NOT NULL,
-    amount NUMERIC(12, 2) NOT NULL,
+    amount NUMERIC(12, 2) NOT NULL CHECK (amount >= 0),
     status fine_status DEFAULT 'unpaid' NOT NULL,
     days_overdue INT DEFAULT 0,
     paid_at TIMESTAMPTZ,
@@ -326,4 +327,20 @@ BEGIN
     RETURN TRUE;
 END;
 $$ LANGUAGE plpgsql;
+
+-- ==============================================================================
+-- 17. INDEXES & INTEGRITY CONSTRAINTS
+-- ==============================================================================
+CREATE INDEX IF NOT EXISTS idx_books_category_status ON public.books (category_id, status);
+CREATE INDEX IF NOT EXISTS idx_loan_requests_user_status ON public.loan_requests (user_id, status);
+CREATE INDEX IF NOT EXISTS idx_loan_requests_pending_expires ON public.loan_requests (expires_at) WHERE status = 'pending';
+CREATE INDEX IF NOT EXISTS idx_loan_requests_approved_deadline ON public.loan_requests (pickup_deadline) WHERE status = 'approved';
+CREATE INDEX IF NOT EXISTS idx_loan_request_items_request ON public.loan_request_items (request_id);
+CREATE INDEX IF NOT EXISTS idx_loans_user_status ON public.loans (user_id, status);
+CREATE INDEX IF NOT EXISTS idx_loan_items_loan ON public.loan_items (loan_id);
+CREATE INDEX IF NOT EXISTS idx_loan_items_status_due ON public.loan_items (status, due_date);
+CREATE INDEX IF NOT EXISTS idx_fines_user_status ON public.fines (user_id, status);
+CREATE INDEX IF NOT EXISTS idx_fines_loan_item ON public.fines (loan_item_id);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_fines_unique_overdue_per_item ON public.fines (loan_item_id) WHERE type = 'overdue';
+CREATE INDEX IF NOT EXISTS idx_notifications_user_unread ON public.notifications (user_id, is_read);
 

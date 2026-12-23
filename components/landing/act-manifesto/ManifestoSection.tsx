@@ -2,7 +2,7 @@
 
 import { useCallback, useRef, useState } from 'react';
 import { ArrowRight } from 'lucide-react';
-import { useStage } from '@/hooks/use-stage';
+import { useStage } from '@/lib/hooks/use-stage';
 import { scrollEngine } from '@/lib/scroll/engine';
 import { CollectorBookCover, type CollectorArtKey } from '../CollectorBookCover';
 import { getGenreDrumIndex, manifestoChoreography } from './choreography';
@@ -149,7 +149,7 @@ export function ManifestoSection() {
                 className="transition-opacity duration-150"
                 style={{ opacity: 'var(--man-w3, 0.24)' }}
               >
-                Pilih sampai 3 buku{' '}
+                Pilih sampai 5 buku{' '}
                 <span className="inline-flex align-middle mx-1 relative w-8 h-10 sm:w-11 sm:h-14 rounded-md overflow-hidden shadow-md border-2 border-white rotate-3">
                   <CollectorBookCover
                     artKey="kosmos"

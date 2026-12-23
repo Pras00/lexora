@@ -1,30 +1,57 @@
 'use server';
 
-import { sql } from '@/lib/db/neon';
-import { getCurrentUser } from '@/lib/auth';
 import { revalidatePath } from 'next/cache';
+import { sql } from '@/lib/db/neon';
+import { toSafeActionError } from '@/lib/db/errors';
+import { requireAdmin } from '@/lib/auth';
+import { categorySchema, uuidSchema } from '@/lib/validations/common.schema';
+
+/**
+ * Konversi nama kategori ke slug URL dalam waktu linear (bebas backtracking / ReDoS).
+ */
+function toSafeSlug(input: string): string {
+  const lower = input.toLowerCase();
+  let slug = '';
+  let lastWasDash = true;
+
+  for (const ch of lower) {
+    const isAlphaNum = (ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9');
+    if (isAlphaNum) {
+      slug += ch;
+      lastWasDash = false;
+    } else if ((ch === ' ' || ch === '-' || ch === '_') && !lastWasDash) {
+      slug += '-';
+      lastWasDash = true;
+    }
+  }
+
+  return slug.endsWith('-') ? slug.slice(0, -1) : slug;
+}
 
 export async function createCategory(name: string, description?: string) {
-  const { profile } = await getCurrentUser();
-  if (!profile || profile.role !== 'admin') {
-    return { success: false, error: 'Hanya pustakawan/admin yang dapat menambah kategori.' };
+  const auth = await requireAdmin();
+  if (!auth.ok) return { success: false, error: auth.error };
+
+  const validated = categorySchema.safeParse({ name, description });
+  if (!validated.success) {
+    return {
+      success: false,
+      error: validated.error.issues[0]?.message || 'Nama kategori tidak valid.',
+    };
   }
 
-  const trimmedName = name.trim();
-  if (!trimmedName) {
-    return { success: false, error: 'Nama kategori wajib diisi.' };
+  const slug = toSafeSlug(validated.data.name);
+  if (!slug) {
+    return {
+      success: false,
+      error: 'Nama kategori harus mengandung huruf atau angka.',
+    };
   }
-
-  const slug = trimmedName
-    .toLowerCase()
-    .replace(/[^\w\s-]/g, '')
-    .replace(/[\s_-]+/g, '-')
-    .replace(/^-+|-+$/g, '');
 
   try {
     await sql`
       INSERT INTO public.categories (name, slug, description, created_at)
-      VALUES (${trimmedName}, ${slug}, ${description?.trim() || null}, now())
+      VALUES (${validated.data.name}, ${slug}, ${validated.data.description || null}, now())
     `;
 
     revalidatePath('/admin/categories');
@@ -32,36 +59,45 @@ export async function createCategory(name: string, description?: string) {
     revalidatePath('/catalog');
     return { success: true };
   } catch (err: unknown) {
-    console.error('Error creating category:', err);
-    const message = err instanceof Error ? err.message : 'Gagal menambahkan kategori.';
-    return { success: false, error: message };
+    return {
+      success: false,
+      error: toSafeActionError(err, 'Gagal menambahkan kategori.', 'createCategory'),
+    };
   }
 }
 
 export async function updateCategory(id: string, name: string, description?: string) {
-  const { profile } = await getCurrentUser();
-  if (!profile || profile.role !== 'admin') {
-    return { success: false, error: 'Hanya pustakawan/admin yang dapat mengubah kategori.' };
+  const auth = await requireAdmin();
+  if (!auth.ok) return { success: false, error: auth.error };
+
+  const idCheck = uuidSchema.safeParse(id);
+  if (!idCheck.success) {
+    return { success: false, error: 'ID kategori tidak valid.' };
   }
 
-  const trimmedName = name.trim();
-  if (!trimmedName) {
-    return { success: false, error: 'Nama kategori wajib diisi.' };
+  const validated = categorySchema.safeParse({ name, description });
+  if (!validated.success) {
+    return {
+      success: false,
+      error: validated.error.issues[0]?.message || 'Nama kategori tidak valid.',
+    };
   }
 
-  const slug = trimmedName
-    .toLowerCase()
-    .replace(/[^\w\s-]/g, '')
-    .replace(/[\s_-]+/g, '-')
-    .replace(/^-+|-+$/g, '');
+  const slug = toSafeSlug(validated.data.name);
+  if (!slug) {
+    return {
+      success: false,
+      error: 'Nama kategori harus mengandung huruf atau angka.',
+    };
+  }
 
   try {
     await sql`
       UPDATE public.categories
-      SET name = ${trimmedName},
+      SET name = ${validated.data.name},
           slug = ${slug},
-          description = ${description?.trim() || null}
-      WHERE id = ${id}
+          description = ${validated.data.description || null}
+      WHERE id = ${idCheck.data}
     `;
 
     revalidatePath('/admin/categories');
@@ -69,22 +105,26 @@ export async function updateCategory(id: string, name: string, description?: str
     revalidatePath('/catalog');
     return { success: true };
   } catch (err: unknown) {
-    console.error('Error updating category:', err);
-    const message = err instanceof Error ? err.message : 'Gagal memperbarui kategori.';
-    return { success: false, error: message };
+    return {
+      success: false,
+      error: toSafeActionError(err, 'Gagal memperbarui kategori.', 'updateCategory'),
+    };
   }
 }
 
 export async function deleteCategory(id: string) {
-  const { profile } = await getCurrentUser();
-  if (!profile || profile.role !== 'admin') {
-    return { success: false, error: 'Hanya pustakawan/admin yang dapat menghapus kategori.' };
+  const auth = await requireAdmin();
+  if (!auth.ok) return { success: false, error: auth.error };
+
+  const idCheck = uuidSchema.safeParse(id);
+  if (!idCheck.success) {
+    return { success: false, error: 'ID kategori tidak valid.' };
   }
 
   try {
     await sql`
       DELETE FROM public.categories
-      WHERE id = ${id}
+      WHERE id = ${idCheck.data}
     `;
 
     revalidatePath('/admin/categories');
@@ -92,11 +132,13 @@ export async function deleteCategory(id: string) {
     revalidatePath('/catalog');
     return { success: true };
   } catch (err: unknown) {
-    console.error('Error deleting category:', err);
     return {
       success: false,
-      error: 'Kategori ini sedang memiliki buku terkait dan tidak dapat dihapus.',
+      error: toSafeActionError(
+        err,
+        'Kategori ini sedang memiliki buku terkait dan tidak dapat dihapus.',
+        'deleteCategory'
+      ),
     };
   }
 }
-

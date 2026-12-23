@@ -31,7 +31,7 @@ export function CollectorBookCover({
   author,
   compact = false,
   priority = false,
-}: CollectorBookCoverProps) {
+}: Readonly<CollectorBookCoverProps>) {
   if (artKey === 'laskar-pelangi') {
     return (
       <div className="relative w-full h-full overflow-hidden bg-lib-sky select-none">

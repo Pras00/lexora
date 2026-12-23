@@ -3,18 +3,30 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ArrowLeft, Clock, RefreshCw, AlertCircle, CheckCircle2 } from 'lucide-react';
+import { ArrowLeft, Clock, RefreshCw } from 'lucide-react';
 import { PageHeader } from '@/components/shared/PageHeader';
 import { StatusBadge } from '@/components/shared/StatusBadge';
+import { AlertBanner } from '@/components/shared/AlertBanner';
 import { formatDate } from '@/lib/utils';
 import { extendLoanItem } from '@/app/actions/loans';
-import { LoanWithDetails, LoanItemWithBook } from '@/types';
+import type { LoanWithDetails, LoanItemWithBook } from '@/types';
 
 interface LoanDetailClientProps {
-  loan: LoanWithDetails;
+  readonly loan: LoanWithDetails;
 }
 
-export function LoanDetailClient({ loan }: LoanDetailClientProps) {
+function getExtendButtonLabel(
+  isExtending: boolean,
+  extensionCount: number,
+  isOverdue: boolean
+): string {
+  if (isExtending) return 'Memproses...';
+  if (extensionCount > 0) return 'Maksimal 1x Perpanjangan';
+  if (isOverdue) return 'Tidak Dapat Diperpanjang';
+  return 'Perpanjang +7 Hari';
+}
+
+export function LoanDetailClient({ loan }: Readonly<LoanDetailClientProps>) {
   const router = useRouter();
   const [extendingItemId, setExtendingItemId] = useState<string | null>(null);
   const [statusMsg, setStatusMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
@@ -66,20 +78,7 @@ export function LoanDetailClient({ loan }: LoanDetailClientProps) {
       />
 
       {statusMsg && (
-        <div
-          className={`p-4 rounded-xl border flex items-start gap-3 text-xs md:text-sm ${
-            statusMsg.type === 'success'
-              ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-900/50 text-emerald-700 dark:text-emerald-300'
-              : 'bg-red-50 dark:bg-red-950/40 border-red-200 dark:border-red-900/50 text-red-600 dark:text-red-400'
-          }`}
-        >
-          {statusMsg.type === 'success' ? (
-            <CheckCircle2 className="w-5 h-5 shrink-0 mt-0.5" />
-          ) : (
-            <AlertCircle className="w-5 h-5 shrink-0 mt-0.5" />
-          )}
-          <span>{statusMsg.text}</span>
-        </div>
+        <AlertBanner type={statusMsg.type} message={statusMsg.text} />
       )}
 
       {/* Daftar Item Buku */}
@@ -125,13 +124,11 @@ export function LoanDetailClient({ loan }: LoanDetailClientProps) {
                 >
                   <RefreshCw className={`w-3.5 h-3.5 ${extendingItemId === item.id ? 'animate-spin' : ''}`} />
                   <span>
-                    {extendingItemId === item.id
-                      ? 'Memproses...'
-                      : item.extension_count > 0
-                      ? 'Maksimal 1x Perpanjangan'
-                      : isOverdue
-                      ? 'Tidak Dapat Diperpanjang'
-                      : 'Perpanjang +7 Hari'}
+                    {getExtendButtonLabel(
+                      extendingItemId === item.id,
+                      item.extension_count,
+                      isOverdue
+                    )}
                   </span>
                 </button>
               </div>

@@ -23,38 +23,38 @@ export function Pagination({
   onPageSizeChange,
   pageSizeOptions = [10, 25, 50],
   className = '',
-}: PaginationProps) {
+}: Readonly<PaginationProps>) {
   const startItem = totalItems === 0 ? 0 : (currentPage - 1) * pageSize + 1;
   const endItem = Math.min(currentPage * pageSize, totalItems);
 
-  // Generate pagination items with ellipses
-  const pageNumbers = useMemo<(number | 'ellipsis')[]>(() => {
+  // Generate pagination items with stable ellipsis keys
+  const pageNumbers = useMemo<(number | 'ellipsis-start' | 'ellipsis-end')[]>(() => {
     if (totalPages <= 7) {
       return Array.from({ length: totalPages }, (_, i) => i + 1);
     }
 
-    const pages: (number | 'ellipsis')[] = [];
+    const pages: (number | 'ellipsis-start' | 'ellipsis-end')[] = [];
 
     if (currentPage <= 4) {
       for (let i = 1; i <= 5; i++) {
         pages.push(i);
       }
-      pages.push('ellipsis');
-      pages.push(totalPages);
+      pages.push('ellipsis-end', totalPages);
     } else if (currentPage >= totalPages - 3) {
-      pages.push(1);
-      pages.push('ellipsis');
+      pages.push(1, 'ellipsis-start');
       for (let i = totalPages - 4; i <= totalPages; i++) {
         pages.push(i);
       }
     } else {
-      pages.push(1);
-      pages.push('ellipsis');
-      pages.push(currentPage - 1);
-      pages.push(currentPage);
-      pages.push(currentPage + 1);
-      pages.push('ellipsis');
-      pages.push(totalPages);
+      pages.push(
+        1,
+        'ellipsis-start',
+        currentPage - 1,
+        currentPage,
+        currentPage + 1,
+        'ellipsis-end',
+        totalPages
+      );
     }
 
     return pages;
@@ -115,11 +115,11 @@ export function Pagination({
 
           {/* Nomor Halaman */}
           <div className="flex items-center gap-1">
-            {pageNumbers.map((page, idx) => {
-              if (page === 'ellipsis') {
+            {pageNumbers.map((page) => {
+              if (page === 'ellipsis-start' || page === 'ellipsis-end') {
                 return (
                   <span
-                    key={`ellipsis-${idx}`}
+                    key={page}
                     className="px-2 py-1 text-xs text-muted select-none"
                   >
                     …

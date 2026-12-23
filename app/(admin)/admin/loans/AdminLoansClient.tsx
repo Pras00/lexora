@@ -1,21 +1,24 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, type SyntheticEvent } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { QrCode, ArrowRightLeft, ArrowRight, CheckCircle2, AlertCircle } from 'lucide-react';
+import { QrCode, ArrowRightLeft, ArrowRight } from 'lucide-react';
 import { PageHeader } from '@/components/shared/PageHeader';
 import { StatusBadge } from '@/components/shared/StatusBadge';
 import { EmptyState } from '@/components/shared/EmptyState';
+import { AlertBanner } from '@/components/shared/AlertBanner';
 import { formatDate } from '@/lib/utils';
 import { verifyPickupAndCreateLoan } from '@/app/actions/loans';
-import { LoanWithDetails } from '@/types';
+import type { LoanWithDetails } from '@/types';
 
 interface AdminLoansClientProps {
-  activeLoans: LoanWithDetails[];
+  readonly activeLoans: LoanWithDetails[];
 }
 
-export function AdminLoansClient({ activeLoans }: AdminLoansClientProps) {
+export function AdminLoansClient({
+  activeLoans,
+}: Readonly<AdminLoansClientProps>) {
   const router = useRouter();
   const [pickupCodeInput, setPickupCodeInput] = useState('');
   const [isVerifying, setIsVerifying] = useState(false);
@@ -25,7 +28,9 @@ export function AdminLoansClient({ activeLoans }: AdminLoansClientProps) {
     loanId?: string;
   } | null>(null);
 
-  const handleVerifyAndCreateLoan = async (e: React.FormEvent) => {
+  const handleVerifyAndCreateLoan = async (
+    e: SyntheticEvent<HTMLFormElement>
+  ) => {
     e.preventDefault();
     const code = pickupCodeInput.trim().toUpperCase();
     if (!code) return;
@@ -51,11 +56,10 @@ export function AdminLoansClient({ activeLoans }: AdminLoansClientProps) {
 
       setPickupCodeInput('');
       router.refresh();
-    } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : 'Gagal memproses kode pickup.';
+    } catch {
       setVerifyResult({
         type: 'error',
-        text: message,
+        text: 'Gagal memproses kode pickup.',
       });
     } finally {
       setIsVerifying(false);
@@ -69,64 +73,56 @@ export function AdminLoansClient({ activeLoans }: AdminLoansClientProps) {
         description="Konfirmasi penyerahan buku fisik via kode QR dan proses pengembalian koleksi perpustakaan."
       />
 
-      {/* Panel Scan / Input Kode Pickup di Meja Sirkulasi */}
-      <div className="p-6 rounded-2xl border-2 border-indigo-500/30 bg-surface shadow-xs">
+      <div className="p-6 rounded-2xl border border-primary/30 bg-surface shadow-xs">
         <h3 className="text-sm font-bold text-foreground flex items-center gap-2 mb-2">
-          <QrCode className="w-5 h-5 text-indigo-600" />
+          <QrCode className="w-5 h-5 text-primary" aria-hidden="true" />
           <span>Loket Sirkulasi: Konfirmasi Pengambilan Buku (Pickup Pass)</span>
         </h3>
-        <p className="text-xs text-foreground mb-4">
-          Masukkan 6 digit kode pickup (contoh: <code>LIB-7F42A9</code>) yang ditunjukkan oleh anggota peminjam.
+        <p className="text-xs text-muted mb-4">
+          Masukkan kode pickup (contoh: <code>LIB-7F42A9</code>) yang ditunjukkan oleh anggota peminjam.
         </p>
 
-        <form onSubmit={handleVerifyAndCreateLoan} className="flex flex-col sm:flex-row gap-3 max-w-xl">
+        <form
+          onSubmit={handleVerifyAndCreateLoan}
+          className="flex flex-col sm:flex-row gap-3 max-w-xl"
+        >
+          <label htmlFor="pickup-code-input" className="sr-only">
+            Kode Pickup Pass
+          </label>
           <input
+            id="pickup-code-input"
             type="text"
             required
             value={pickupCodeInput}
             onChange={(e) => setPickupCodeInput(e.target.value)}
             placeholder="Ketik kode LIB-XXXXXX..."
-            className="flex-1 px-4 py-2.5 text-sm font-mono uppercase tracking-wider rounded-xl border border-border bg-surface text-foreground focus:outline-none focus:ring-2 focus:ring-indigo-600"
+            className="flex-1 h-11 px-4 lib-index-label text-base sm:text-sm uppercase tracking-wider rounded-xl border border-border bg-surface text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
           />
           <button
             type="submit"
             disabled={isVerifying || !pickupCodeInput.trim()}
-            className="px-6 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs md:text-sm font-semibold shadow-xs transition-colors disabled:opacity-50"
+            className="h-11 px-6 rounded-xl bg-primary hover:bg-primary-hover text-white text-xs sm:text-sm font-semibold shadow-xs transition-colors disabled:opacity-50 cursor-pointer"
           >
             {isVerifying ? 'Memverifikasi...' : 'Konfirmasi Ambil Buku'}
           </button>
         </form>
 
         {verifyResult && (
-          <div
-            className={`mt-4 p-4 rounded-xl border flex items-start justify-between gap-3 text-xs md:text-sm ${
-              verifyResult.type === 'success'
-                ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-900/50 text-emerald-700 dark:text-emerald-300'
-                : 'bg-red-50 dark:bg-red-950/40 border-red-200 dark:border-red-900/50 text-red-600 dark:text-red-400'
-            }`}
-          >
-            <div className="flex items-start gap-2.5">
-              {verifyResult.type === 'success' ? (
-                <CheckCircle2 className="w-5 h-5 shrink-0 mt-0.5" />
-              ) : (
-                <AlertCircle className="w-5 h-5 shrink-0 mt-0.5" />
-              )}
-              <span>{verifyResult.text}</span>
-            </div>
-
+          <div className="mt-4 space-y-2">
+            <AlertBanner type={verifyResult.type} message={verifyResult.text} />
             {verifyResult.loanId && (
               <Link
                 href={`/admin/loans/${verifyResult.loanId}`}
-                className="font-semibold text-indigo-600 dark:text-indigo-400 hover:underline shrink-0"
+                className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
               >
-                Lihat Pinjaman
+                <span>Lihat Detail Pinjaman</span>
+                <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
               </Link>
             )}
           </div>
         )}
       </div>
 
-      {/* Tabel Pinjaman Aktif yang Belum Dikembalikan */}
       <div className="space-y-4">
         <h3 className="text-base font-semibold text-foreground">
           Daftar Peminjaman Fisik Sedang Berjalan ({activeLoans.length})
@@ -136,7 +132,7 @@ export function AdminLoansClient({ activeLoans }: AdminLoansClientProps) {
           <div className="rounded-2xl border border-border bg-surface overflow-hidden shadow-xs">
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
-                <thead className="bg-slate-50 dark:bg-slate-900/60 border-b border-border text-foreground uppercase font-semibold">
+                <thead className="bg-surface-secondary/70 border-b border-border text-muted uppercase font-semibold">
                   <tr>
                     <th className="px-5 py-3.5">Nama Peminjam</th>
                     <th className="px-5 py-3.5">No. Anggota</th>
@@ -148,17 +144,20 @@ export function AdminLoansClient({ activeLoans }: AdminLoansClientProps) {
                 </thead>
                 <tbody className="divide-y divide-border/60 text-foreground">
                   {activeLoans.map((loan) => (
-                    <tr key={loan.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-900/30 transition-colors">
+                    <tr
+                      key={loan.id}
+                      className="hover:bg-surface-secondary/40 transition-colors"
+                    >
                       <td className="px-5 py-4 font-semibold text-sm">
                         {loan.user?.full_name}
                       </td>
-                      <td className="px-5 py-4 font-mono text-foreground">
+                      <td className="px-5 py-4 lib-index-label text-muted">
                         {loan.user?.member_number}
                       </td>
                       <td className="px-5 py-4 font-medium">
                         {loan.items?.length || 0} buku
                       </td>
-                      <td className="px-5 py-4 text-foreground">
+                      <td className="px-5 py-4 text-muted">
                         {formatDate(loan.pickup_confirmed_at)}
                       </td>
                       <td className="px-5 py-4">
@@ -167,10 +166,10 @@ export function AdminLoansClient({ activeLoans }: AdminLoansClientProps) {
                       <td className="px-5 py-4 text-right">
                         <Link
                           href={`/admin/loans/${loan.id}`}
-                          className="inline-flex items-center gap-1 font-semibold text-indigo-600 dark:text-indigo-400 hover:underline"
+                          className="inline-flex items-center gap-1 font-semibold text-primary hover:underline"
                         >
                           <span>Proses Kembali</span>
-                          <ArrowRight className="w-3.5 h-3.5" />
+                          <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
                         </Link>
                       </td>
                     </tr>

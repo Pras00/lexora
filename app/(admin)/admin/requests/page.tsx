@@ -1,7 +1,12 @@
+import type { Metadata } from 'next';
 import { sql } from '@/lib/db/neon';
 import { processExpiredRequests } from '@/lib/services/request-expiry';
 import { AdminRequestsClient } from './AdminRequestsClient';
 import { LoanRequestWithDetails } from '@/types';
+
+export const metadata: Metadata = {
+  title: 'Pengajuan Peminjaman — Admin Lexora',
+};
 
 export default async function AdminRequestsPage() {
   let requests: LoanRequestWithDetails[] = [];

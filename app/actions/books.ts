@@ -1,25 +1,28 @@
 'use server';
 
-import { sql } from '@/lib/db/neon';
-import { bookSchema, BookInput } from '@/lib/validations/book.schema';
-import { getCurrentUser } from '@/lib/auth';
 import { revalidatePath } from 'next/cache';
+import { queryRows, sql } from '@/lib/db/neon';
+import { toSafeActionError } from '@/lib/db/errors';
+import { requireAdmin, requireAuth } from '@/lib/auth';
+import { bookSchema, type BookInput } from '@/lib/validations/book.schema';
+import { bookIdsBatchSchema, uuidSchema } from '@/lib/validations/common.schema';
 
 export async function createBook(input: BookInput) {
-  const { profile } = await getCurrentUser();
-  if (!profile || profile.role !== 'admin') {
-    return { success: false, error: 'Hanya pustakawan/admin yang dapat menambah buku.' };
-  }
+  const auth = await requireAdmin();
+  if (!auth.ok) return { success: false, error: auth.error };
 
   const validated = bookSchema.safeParse(input);
   if (!validated.success) {
-    return { success: false, error: validated.error.issues[0]?.message || 'Data tidak valid' };
+    return {
+      success: false,
+      error: validated.error.issues[0]?.message || 'Data buku tidak valid.',
+    };
   }
 
   const values = validated.data;
 
   try {
-    const rows = await sql`
+    const rows = await queryRows<{ id: string }>`
       INSERT INTO public.books (
         title,
         author,
@@ -59,39 +62,47 @@ export async function createBook(input: BookInput) {
     revalidatePath('/');
     return { success: true, id: rows[0]?.id };
   } catch (err: unknown) {
-    console.error('Error creating book:', err);
-    const message = err instanceof Error ? err.message : 'Gagal menambahkan buku.';
-    return { success: false, error: message };
+    return {
+      success: false,
+      error: toSafeActionError(err, 'Gagal menambahkan buku.', 'createBook'),
+    };
   }
 }
 
 export async function updateBook(id: string, input: BookInput) {
-  const { profile } = await getCurrentUser();
-  if (!profile || profile.role !== 'admin') {
-    return { success: false, error: 'Hanya pustakawan/admin yang dapat mengubah data buku.' };
+  const auth = await requireAdmin();
+  if (!auth.ok) return { success: false, error: auth.error };
+
+  const idCheck = uuidSchema.safeParse(id);
+  if (!idCheck.success) {
+    return { success: false, error: 'ID buku tidak valid.' };
   }
 
   const validated = bookSchema.safeParse(input);
   if (!validated.success) {
-    return { success: false, error: validated.error.issues[0]?.message || 'Data tidak valid' };
+    return {
+      success: false,
+      error: validated.error.issues[0]?.message || 'Data buku tidak valid.',
+    };
   }
 
   const values = validated.data;
 
   try {
-    // Ambil data buku saat ini untuk kalkulasi selisih available_stock
-    const current = await sql`
-      SELECT total_stock, available_stock FROM public.books WHERE id = ${id} LIMIT 1
+    const current = await queryRows<{ total_stock: number; available_stock: number }>`
+      SELECT total_stock, available_stock FROM public.books WHERE id = ${idCheck.data} LIMIT 1
     `;
 
-    if (!current || current.length === 0) {
+    const existing = current[0];
+    if (!existing) {
       return { success: false, error: 'Buku tidak ditemukan.' };
     }
 
-    const currentTotal = current[0].total_stock;
-    const currentAvailable = current[0].available_stock;
-    const stockDiff = values.totalStock - currentTotal;
-    const newAvailableStock = Math.max(0, currentAvailable + stockDiff);
+    const stockDiff = values.totalStock - existing.total_stock;
+    const newAvailableStock = Math.min(
+      values.totalStock,
+      Math.max(0, existing.available_stock + stockDiff)
+    );
 
     await sql`
       UPDATE public.books
@@ -108,32 +119,36 @@ export async function updateBook(id: string, input: BookInput) {
           available_stock = ${newAvailableStock},
           status = ${values.status},
           updated_at = now()
-      WHERE id = ${id}
+      WHERE id = ${idCheck.data}
     `;
 
     revalidatePath('/admin/books');
-    revalidatePath(`/admin/books/${id}/edit`);
+    revalidatePath(`/admin/books/${idCheck.data}/edit`);
     revalidatePath('/catalog');
-    revalidatePath(`/catalog/${id}`);
+    revalidatePath(`/catalog/${idCheck.data}`);
     revalidatePath('/');
     return { success: true };
   } catch (err: unknown) {
-    console.error('Error updating book:', err);
-    const message = err instanceof Error ? err.message : 'Gagal memperbarui data buku.';
-    return { success: false, error: message };
+    return {
+      success: false,
+      error: toSafeActionError(err, 'Gagal memperbarui data buku.', 'updateBook'),
+    };
   }
 }
 
 export async function deleteBook(id: string) {
-  const { profile } = await getCurrentUser();
-  if (!profile || profile.role !== 'admin') {
-    return { success: false, error: 'Hanya pustakawan/admin yang dapat menghapus buku.' };
+  const auth = await requireAdmin();
+  if (!auth.ok) return { success: false, error: auth.error };
+
+  const idCheck = uuidSchema.safeParse(id);
+  if (!idCheck.success) {
+    return { success: false, error: 'ID buku tidak valid.' };
   }
 
   try {
     await sql`
       DELETE FROM public.books
-      WHERE id = ${id}
+      WHERE id = ${idCheck.data}
     `;
 
     revalidatePath('/admin/books');
@@ -141,20 +156,41 @@ export async function deleteBook(id: string) {
     revalidatePath('/');
     return { success: true };
   } catch (err: unknown) {
-    console.error('Error deleting book:', err);
-    const message = err instanceof Error ? err.message : 'Buku sedang dipinjam atau terkait riwayat sirkulasi.';
-    return { success: false, error: message };
+    return {
+      success: false,
+      error: toSafeActionError(
+        err,
+        'Buku sedang dipinjam atau terkait riwayat sirkulasi.',
+        'deleteBook'
+      ),
+    };
   }
 }
 
 export async function getLatestBooksStock(bookIds: string[]) {
+  const auth = await requireAuth();
+  if (!auth.ok) return { success: false, error: auth.error, books: [] };
+
   if (!bookIds || bookIds.length === 0) {
     return { success: true, books: [] };
   }
 
+  const parsedIds = bookIdsBatchSchema.safeParse(Array.from(new Set(bookIds)));
+  if (!parsedIds.success) {
+    return { success: false, error: 'Daftar ID buku tidak valid.', books: [] };
+  }
+
   try {
-    const rows = await sql`
-      SELECT 
+    const rows = await queryRows<{
+      id: string;
+      title: string;
+      available_stock: number;
+      total_stock: number;
+      price: number;
+      status: string;
+      category: { id: string; name: string; slug: string } | null;
+    }>`
+      SELECT
         b.id,
         b.title,
         b.available_stock,
@@ -165,29 +201,22 @@ export async function getLatestBooksStock(bookIds: string[]) {
           'id', c.id,
           'name', c.name,
           'slug', c.slug
-        ) as category
+        ) AS category
       FROM public.books b
       LEFT JOIN public.categories c ON c.id = b.category_id
-      WHERE b.id = ANY(${bookIds}::uuid[])
+      WHERE b.id = ANY(${parsedIds.data}::uuid[])
     `;
 
-    return {
-      success: true,
-      books: rows as {
-        id: string;
-        title: string;
-        available_stock: number;
-        total_stock: number;
-        price: number;
-        status: string;
-        category: { id: string; name: string; slug: string } | null;
-      }[],
-    };
+    return { success: true, books: rows };
   } catch (err: unknown) {
-    console.error('Error fetching latest books stock:', err);
-    const message = err instanceof Error ? err.message : 'Gagal memverifikasi stok buku terbaru.';
-    return { success: false, error: message };
+    return {
+      success: false,
+      error: toSafeActionError(
+        err,
+        'Gagal memverifikasi stok buku terbaru.',
+        'getLatestBooksStock'
+      ),
+      books: [],
+    };
   }
 }
-
-

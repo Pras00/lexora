@@ -14,7 +14,7 @@ export interface LexoraMarkProps {
 export function LexoraMark({
   className = 'w-9 h-9',
   variant = 'default',
-}: LexoraMarkProps) {
+}: Readonly<LexoraMarkProps>) {
   const isInverted = variant === 'inverted';
 
   return (
@@ -119,7 +119,7 @@ export function LexoraLogo({
   subtitle,
   iconOnly = false,
   className,
-}: LexoraLogoProps) {
+}: Readonly<LexoraLogoProps>) {
   const cfg = sizeConfig[size];
   const isInverted = variant === 'inverted';
 

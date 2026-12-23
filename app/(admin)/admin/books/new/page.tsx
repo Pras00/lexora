@@ -1,16 +1,20 @@
-import { sql } from '@/lib/db/neon';
+import type { Metadata } from 'next';
+import { queryRows } from '@/lib/db/neon';
 import { BookForm } from '@/components/books/BookForm';
 import { PageHeader } from '@/components/shared/PageHeader';
-import { Category } from '@/types';
+import type { Category } from '@/types';
+
+export const metadata: Metadata = {
+  title: 'Tambah Buku Baru — Admin Lexora',
+};
 
 export default async function NewBookPage() {
   let categories: Category[] = [];
 
   try {
-    const rows = await sql`SELECT * FROM categories ORDER BY name ASC`;
-    if (rows) categories = rows as unknown as Category[];
+    categories = await queryRows<Category>`SELECT * FROM public.categories ORDER BY name ASC`;
   } catch (err) {
-    console.warn('Error fetching categories from NeonDB:', err);
+    console.warn('[Lexora] Error fetching categories from NeonDB:', err);
   }
 
   return (

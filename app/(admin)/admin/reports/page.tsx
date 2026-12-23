@@ -1,3 +1,4 @@
+import type { Metadata } from 'next';
 import { sql } from '@/lib/db/neon';
 import { PageHeader } from '@/components/shared/PageHeader';
 import { StatCard } from '@/components/dashboard/StatCard';
@@ -5,6 +6,10 @@ import { formatCurrency } from '@/lib/utils';
 import { TrendingUp, CheckCircle, AlertTriangle, Coins } from 'lucide-react';
 
 export const dynamic = 'force-dynamic';
+
+export const metadata: Metadata = {
+  title: 'Laporan Sirkulasi — Admin Lexora',
+};
 
 export default async function AdminReportsPage() {
   let totalLoans = 0;

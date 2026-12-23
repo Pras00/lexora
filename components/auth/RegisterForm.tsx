@@ -1,25 +1,221 @@
 'use client';
 
-import { useState } from 'react';
-import { useForm } from 'react-hook-form';
+import { useState, type ReactNode } from 'react';
+import { useForm, useWatch, type UseFormRegisterReturn } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import Link from 'next/link';
 import {
-  UserPlus,
-  User,
-  Mail,
-  Phone,
-  Lock,
-  CheckCircle2,
   AlertCircle,
+  Check,
+  CheckCircle2,
   Eye,
   EyeOff,
+  Loader2,
 } from 'lucide-react';
-import { registerSchema, RegisterInput } from '@/lib/validations/auth.schema';
+import { registerSchema, type RegisterInput } from '@/lib/validations/auth.schema';
+
+function RegisterSuccessCard({ email }: Readonly<{ email: string }>) {
+  return (
+    <output className="block auth-alert-success p-6 rounded-2xl space-y-4">
+      <div className="w-11 h-11 rounded-full bg-emerald-600/15 dark:bg-emerald-400/20 flex items-center justify-center">
+        <CheckCircle2 className="w-6 h-6" aria-hidden="true" />
+      </div>
+      <div className="space-y-1.5">
+        <h2 className="text-base font-bold">Akun Anda sudah aktif</h2>
+        <p className="text-sm leading-relaxed opacity-90">
+          Kartu anggota digital Anda siap digunakan. Silakan masuk menggunakan email{' '}
+          <strong className="font-semibold break-all">{email}</strong> dan kata
+          sandi yang baru didaftarkan.
+        </p>
+      </div>
+      <Link
+        href="/login"
+        className="auth-btn-primary w-full h-12 inline-flex items-center justify-center rounded-xl text-sm font-bold"
+      >
+        Masuk ke akun
+      </Link>
+    </output>
+  );
+}
+
+function PasswordConfirmHint({
+  confirmLength,
+  passwordsMatch,
+}: Readonly<{ confirmLength: number; passwordsMatch: boolean }>) {
+  let colorClass = 'auth-muted';
+  let text = '';
+
+  if (confirmLength > 0) {
+    colorClass = passwordsMatch
+      ? 'text-lib-sage dark:text-emerald-300 font-medium'
+      : 'text-rose-700 dark:text-rose-300 font-medium';
+    text = passwordsMatch ? 'Sandi cocok' : 'Belum cocok';
+  }
+
+  return (
+    <p
+      id="register-confirm-hint"
+      className={`text-xs mt-1.5 min-h-4 inline-flex items-center gap-1 ${colorClass}`}
+    >
+      {passwordsMatch && <Check className="w-3 h-3 shrink-0" aria-hidden="true" />}
+      <span>{text}</span>
+    </p>
+  );
+}
+
+interface PasswordFieldProps {
+  readonly id: string;
+  readonly label: string;
+  readonly placeholder: string;
+  readonly enterKeyHint: 'next' | 'done';
+  readonly show: boolean;
+  readonly onToggleShow: () => void;
+  readonly showLabel: string;
+  readonly hideLabel: string;
+  readonly errorId: string;
+  readonly hintId: string;
+  readonly errorMessage?: string;
+  readonly hint: ReactNode;
+  readonly registration: UseFormRegisterReturn;
+}
+
+function PasswordField({
+  id,
+  label,
+  placeholder,
+  enterKeyHint,
+  show,
+  onToggleShow,
+  showLabel,
+  hideLabel,
+  errorId,
+  hintId,
+  errorMessage,
+  hint,
+  registration,
+}: Readonly<PasswordFieldProps>) {
+  return (
+    <div>
+      <label htmlFor={id} className="block text-sm font-medium mb-1.5">
+        {label}
+      </label>
+      <div className="relative">
+        <input
+          id={id}
+          type={show ? 'text' : 'password'}
+          autoComplete="new-password"
+          enterKeyHint={enterKeyHint}
+          aria-invalid={Boolean(errorMessage)}
+          aria-describedby={errorMessage ? errorId : hintId}
+          placeholder={placeholder}
+          {...registration}
+          className="auth-input w-full h-12 pl-3.5 pr-12 rounded-xl text-base sm:text-sm"
+        />
+        <button
+          type="button"
+          onClick={onToggleShow}
+          aria-label={show ? hideLabel : showLabel}
+          aria-pressed={show}
+          className="absolute right-0.5 top-1/2 -translate-y-1/2 w-11 h-11 flex items-center justify-center rounded-lg auth-muted hover:text-lib-ink dark:hover:text-lib-paper transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-lib-cobalt"
+        >
+          {show ? (
+            <EyeOff className="w-4 h-4" aria-hidden="true" />
+          ) : (
+            <Eye className="w-4 h-4" aria-hidden="true" />
+          )}
+        </button>
+      </div>
+      {errorMessage ? (
+        <p
+          id={errorId}
+          className="text-xs font-medium mt-1.5 text-rose-700 dark:text-rose-300"
+        >
+          {errorMessage}
+        </p>
+      ) : (
+        hint
+      )}
+    </div>
+  );
+}
+
+function PasswordLengthHint({ hasMinLength }: Readonly<{ hasMinLength: boolean }>) {
+  return (
+    <p
+      id="register-password-hint"
+      className={`text-xs mt-1.5 inline-flex items-center gap-1 ${
+        hasMinLength ? 'text-lib-sage dark:text-emerald-300 font-medium' : 'auth-muted'
+      }`}
+    >
+      {hasMinLength && <Check className="w-3 h-3 shrink-0" aria-hidden="true" />}
+      <span>Minimal 6 karakter</span>
+    </p>
+  );
+}
+
+function RegisterTextField({
+  id,
+  label,
+  type = 'text',
+  inputMode,
+  autoComplete,
+  autoCapitalize,
+  autoCorrect,
+  spellCheck,
+  placeholder,
+  errorId,
+  errorMessage,
+  registration,
+}: Readonly<{
+  id: string;
+  label: ReactNode;
+  type?: 'text' | 'email' | 'tel';
+  inputMode?: 'email' | 'tel';
+  autoComplete: string;
+  autoCapitalize?: string;
+  autoCorrect?: string;
+  spellCheck?: boolean;
+  placeholder: string;
+  errorId: string;
+  errorMessage?: string;
+  registration: UseFormRegisterReturn;
+}>) {
+  return (
+    <div>
+      <label htmlFor={id} className="block text-sm font-medium mb-1.5">
+        {label}
+      </label>
+      <input
+        id={id}
+        type={type}
+        inputMode={inputMode}
+        autoComplete={autoComplete}
+        autoCapitalize={autoCapitalize}
+        autoCorrect={autoCorrect}
+        spellCheck={spellCheck}
+        enterKeyHint="next"
+        aria-invalid={Boolean(errorMessage)}
+        aria-describedby={errorMessage ? errorId : undefined}
+        placeholder={placeholder}
+        {...registration}
+        className="auth-input w-full h-12 px-3.5 rounded-xl text-base sm:text-sm"
+      />
+      {errorMessage && (
+        <p
+          id={errorId}
+          className="text-xs font-medium mt-1.5 text-rose-700 dark:text-rose-300"
+        >
+          {errorMessage}
+        </p>
+      )}
+    </div>
+  );
+}
 
 export function RegisterForm() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [isSuccess, setIsSuccess] = useState(false);
+  const [registeredEmail, setRegisteredEmail] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
@@ -27,10 +223,19 @@ export function RegisterForm() {
   const {
     register,
     handleSubmit,
+    control,
     formState: { errors },
   } = useForm<RegisterInput>({
     resolver: zodResolver(registerSchema),
   });
+
+  const passwordValue = useWatch({ control, name: 'password' }) || '';
+  const confirmValue = useWatch({ control, name: 'confirmPassword' }) || '';
+  const hasMinLength = passwordValue.length >= 6;
+  const passwordsMatch =
+    confirmValue.length > 0 &&
+    passwordValue.length > 0 &&
+    passwordValue === confirmValue;
 
   const onSubmit = async (values: RegisterInput) => {
     setIsLoading(true);
@@ -44,185 +249,136 @@ export function RegisterForm() {
       });
 
       const data = await res.json();
-
       if (!res.ok || !data.success) {
-        setErrorMsg(data.error || 'Gagal memproses pendaftaran.');
+        setErrorMsg(
+          data.error || 'Pendaftaran belum berhasil. Silakan periksa kembali data Anda.'
+        );
         return;
       }
 
+      setRegisteredEmail(values.email.trim().toLowerCase());
       setIsSuccess(true);
     } catch {
-      setErrorMsg('Gagal memproses pendaftaran. Silakan periksa koneksi internet Anda.');
+      setErrorMsg(
+        'Tidak dapat terhubung ke server. Periksa koneksi internet Anda lalu coba lagi.'
+      );
     } finally {
       setIsLoading(false);
     }
   };
 
   if (isSuccess) {
-    return (
-      <div className="p-5 text-center rounded-2xl border border-emerald-200 dark:border-emerald-900/50 bg-emerald-50/50 dark:bg-emerald-950/20">
-        <div className="w-10 h-10 rounded-full bg-emerald-100 dark:bg-emerald-900/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center mx-auto mb-2.5">
-          <CheckCircle2 className="w-5 h-5" />
-        </div>
-        <h3 className="text-sm font-bold text-foreground">Pendaftaran Berhasil!</h3>
-        <p className="text-xs text-muted mt-1 leading-relaxed">
-          Tautan verifikasi telah dikirim ke email Anda. Silakan periksa kotak masuk untuk mengaktifkan akun.
-        </p>
-        <Link
-          href="/login"
-          className="inline-block mt-3 px-4 py-2 text-xs font-bold text-white bg-primary hover:bg-primary-hover rounded-xl transition-all shadow-xs"
-        >
-          Ke Halaman Masuk
-        </Link>
-      </div>
-    );
+    return <RegisterSuccessCard email={registeredEmail} />;
   }
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)} className="space-y-3">
+    <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-4">
       {errorMsg && (
-        <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/50 flex items-start gap-2.5 text-xs text-rose-600 dark:text-rose-400">
-          <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+        <div
+          role="alert"
+          className="auth-alert-danger p-3.5 rounded-xl flex items-start gap-2.5 text-sm leading-snug"
+        >
+          <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
           <span>{errorMsg}</span>
         </div>
       )}
 
-      {/* Row 1: Nama Lengkap (Full Width) */}
-      <div>
-        <label className="block text-xs font-bold text-foreground mb-1">
-          Nama Lengkap
-        </label>
-        <div className="relative">
-          <User className="absolute left-3.5 top-2.5 w-4 h-4 text-muted pointer-events-none" />
-          <input
-            type="text"
-            {...register('fullName')}
-            placeholder="Pras Santoso"
-            className="w-full pl-10 pr-3.5 py-2 text-xs sm:text-sm rounded-xl border border-border bg-surface-secondary text-foreground placeholder:text-muted/60 focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary transition-all"
-          />
-        </div>
-        {errors.fullName && (
-          <p className="text-[11px] text-rose-500 mt-1 font-medium">{errors.fullName.message}</p>
-        )}
-      </div>
+      <RegisterTextField
+        id="register-name"
+        label="Nama lengkap"
+        autoComplete="name"
+        placeholder="Nama sesuai kartu identitas"
+        errorId="register-name-error"
+        errorMessage={errors.fullName?.message}
+        registration={register('fullName')}
+      />
 
-      {/* Row 2: Email & Nomor Telepon (2 Kolom) */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <div>
-          <label className="block text-xs font-bold text-foreground mb-1">
-            Alamat Email
-          </label>
-          <div className="relative">
-            <Mail className="absolute left-3.5 top-2.5 w-4 h-4 text-muted pointer-events-none" />
-            <input
-              type="email"
-              {...register('email')}
-              placeholder="nama@email.com"
-              className="w-full pl-10 pr-3.5 py-2 text-xs sm:text-sm rounded-xl border border-border bg-surface-secondary text-foreground placeholder:text-muted/60 focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary transition-all"
-            />
-          </div>
-          {errors.email && (
-            <p className="text-[11px] text-rose-500 mt-1 font-medium">{errors.email.message}</p>
-          )}
-        </div>
+      <RegisterTextField
+        id="register-email"
+        label="Alamat email"
+        type="email"
+        inputMode="email"
+        autoComplete="email"
+        autoCapitalize="none"
+        autoCorrect="off"
+        spellCheck={false}
+        placeholder="nama@email.com"
+        errorId="register-email-error"
+        errorMessage={errors.email?.message}
+        registration={register('email')}
+      />
 
-        <div>
-          <label className="block text-xs font-bold text-foreground mb-1">
-            Telepon <span className="text-[10px] font-normal text-muted">(Opsional)</span>
-          </label>
-          <div className="relative">
-            <Phone className="absolute left-3.5 top-2.5 w-4 h-4 text-muted pointer-events-none" />
-            <input
-              type="tel"
-              {...register('phone')}
-              placeholder="081234567890"
-              className="w-full pl-10 pr-3.5 py-2 text-xs sm:text-sm rounded-xl border border-border bg-surface-secondary text-foreground placeholder:text-muted/60 focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary transition-all"
-            />
-          </div>
-          {errors.phone && (
-            <p className="text-[11px] text-rose-500 mt-1 font-medium">{errors.phone.message}</p>
-          )}
-        </div>
-      </div>
-
-      {/* Row 3: Kata Sandi & Ulangi Kata Sandi (2 Kolom) */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <div>
-          <label className="block text-xs font-bold text-foreground mb-1">
-            Kata Sandi
-          </label>
-          <div className="relative">
-            <Lock className="absolute left-3.5 top-2.5 w-4 h-4 text-muted pointer-events-none" />
-            <input
-              type={showPassword ? 'text' : 'password'}
-              {...register('password')}
-              placeholder="Min. 6 karakter"
-              className="w-full pl-10 pr-9 py-2 text-xs sm:text-sm rounded-xl border border-border bg-surface-secondary text-foreground placeholder:text-muted/60 focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary transition-all"
-            />
-            <button
-              type="button"
-              onClick={() => setShowPassword(!showPassword)}
-              className="absolute right-2.5 top-2.5 text-muted hover:text-foreground transition-colors cursor-pointer"
-              title={showPassword ? 'Sembunyikan' : 'Tampilkan'}
-            >
-              {showPassword ? (
-                <EyeOff className="w-3.5 h-3.5" />
-              ) : (
-                <Eye className="w-3.5 h-3.5" />
-              )}
-            </button>
-          </div>
-          {errors.password && (
-            <p className="text-[11px] text-rose-500 mt-1 font-medium">{errors.password.message}</p>
-          )}
-        </div>
-
-        <div>
-          <label className="block text-xs font-bold text-foreground mb-1">
-            Ulangi Sandi
-          </label>
-          <div className="relative">
-            <Lock className="absolute left-3.5 top-2.5 w-4 h-4 text-muted pointer-events-none" />
-            <input
-              type={showConfirmPassword ? 'text' : 'password'}
-              {...register('confirmPassword')}
-              placeholder="••••••••"
-              className="w-full pl-10 pr-9 py-2 text-xs sm:text-sm rounded-xl border border-border bg-surface-secondary text-foreground placeholder:text-muted/60 focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary transition-all"
-            />
-            <button
-              type="button"
-              onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-              className="absolute right-2.5 top-2.5 text-muted hover:text-foreground transition-colors cursor-pointer"
-              title={showConfirmPassword ? 'Sembunyikan' : 'Tampilkan'}
-            >
-              {showConfirmPassword ? (
-                <EyeOff className="w-3.5 h-3.5" />
-              ) : (
-                <Eye className="w-3.5 h-3.5" />
-              )}
-            </button>
-          </div>
-          {errors.confirmPassword && (
-            <p className="text-[11px] text-rose-500 mt-1 font-medium">{errors.confirmPassword.message}</p>
-          )}
-        </div>
-      </div>
-
-      {/* Submit Button */}
-      <button
-        type="submit"
-        disabled={isLoading}
-        className="w-full mt-2 flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-primary hover:bg-primary-hover text-white text-xs sm:text-sm font-bold transition-all shadow-xs hover:shadow-sm active:scale-[0.99] disabled:opacity-60 cursor-pointer"
-      >
-        {isLoading ? (
-          <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
-        ) : (
+      <RegisterTextField
+        id="register-phone"
+        label={
           <>
-            <UserPlus className="w-4 h-4" />
-            <span>Daftar Jadi Anggota</span>
+            Nomor telepon <span className="text-xs font-normal auth-muted">(opsional)</span>
           </>
-        )}
-      </button>
+        }
+        type="tel"
+        inputMode="tel"
+        autoComplete="tel"
+        placeholder="081234567890"
+        errorId="register-phone-error"
+        errorMessage={errors.phone?.message}
+        registration={register('phone')}
+      />
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-3">
+        <PasswordField
+          id="register-password"
+          label="Kata sandi"
+          placeholder="Min. 6 karakter"
+          enterKeyHint="next"
+          show={showPassword}
+          onToggleShow={() => setShowPassword((prev) => !prev)}
+          showLabel="Tampilkan kata sandi"
+          hideLabel="Sembunyikan kata sandi"
+          errorId="register-password-error"
+          hintId="register-password-hint"
+          errorMessage={errors.password?.message}
+          hint={<PasswordLengthHint hasMinLength={hasMinLength} />}
+          registration={register('password')}
+        />
+
+        <PasswordField
+          id="register-confirm-password"
+          label="Ulangi sandi"
+          placeholder="Ulangi kata sandi"
+          enterKeyHint="done"
+          show={showConfirmPassword}
+          onToggleShow={() => setShowConfirmPassword((prev) => !prev)}
+          showLabel="Tampilkan konfirmasi kata sandi"
+          hideLabel="Sembunyikan konfirmasi kata sandi"
+          errorId="register-confirm-error"
+          hintId="register-confirm-hint"
+          errorMessage={errors.confirmPassword?.message}
+          hint={
+            <PasswordConfirmHint
+              confirmLength={confirmValue.length}
+              passwordsMatch={passwordsMatch}
+            />
+          }
+          registration={register('confirmPassword')}
+        />
+      </div>
+
+      <div className="pt-2">
+        <button
+          type="submit"
+          disabled={isLoading}
+          className="auth-btn-primary w-full h-12 inline-flex items-center justify-center gap-2 rounded-xl text-sm font-bold disabled:opacity-65 cursor-pointer"
+        >
+          {isLoading ? (
+            <>
+              <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+              <span>Mendaftarkan...</span>
+            </>
+          ) : (
+            <span>Buat akun</span>
+          )}
+        </button>
+      </div>
     </form>
   );
 }

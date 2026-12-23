@@ -1,3 +1,4 @@
+import type { Metadata } from 'next';
 import Link from 'next/link';
 import { getCurrentUser } from '@/lib/auth';
 import { sql } from '@/lib/db/neon';
@@ -7,6 +8,10 @@ import { EmptyState } from '@/components/shared/EmptyState';
 import { formatDate } from '@/lib/utils';
 import { BookmarkCheck, Clock, ArrowRight, AlertTriangle } from 'lucide-react';
 import type { Loan, LoanItem, Book } from '@/types';
+
+export const metadata: Metadata = {
+  title: 'Buku Dipinjam — Lexora',
+};
 
 type ActiveLoan = Loan & {
   items: (LoanItem & {

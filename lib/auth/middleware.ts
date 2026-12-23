@@ -1,66 +1,52 @@
 import { NextResponse, type NextRequest } from 'next/server';
-import { SESSION_COOKIE_NAME, parseSessionCookie, DEMO_ACCOUNTS } from '@/lib/auth';
+import { SESSION_COOKIE_NAME, verifySessionToken } from './session';
+
+const STATIC_ASSET_PATTERN = /\.(?:svg|png|jpg|jpeg|gif|webp|ico|css|js|woff2?|ttf|map)$/i;
 
 export async function updateSession(request: NextRequest) {
-  const response = NextResponse.next({
-    request,
-  });
+  const response = NextResponse.next({ request });
 
   const sessionCookie = request.cookies.get(SESSION_COOKIE_NAME)?.value;
-  const sessionPayload = parseSessionCookie(sessionCookie);
+  const sessionPayload = await verifySessionToken(sessionCookie);
 
-  let activeUser = null;
-  let activeRole = 'member';
-
-  if (sessionPayload) {
-    const demoAccount = DEMO_ACCOUNTS[sessionPayload.email];
-    activeUser = demoAccount?.user ?? {
-      id: sessionPayload.id,
-      email: sessionPayload.email,
-      user_metadata: {
-        full_name: sessionPayload.full_name,
-        role: sessionPayload.role,
-      },
-    };
-    activeRole = sessionPayload.role;
-  }
-
+  const activeRole = sessionPayload?.role ?? null;
   const pathname = request.nextUrl.pathname;
   const search = request.nextUrl.search;
   const fullDestination = `${pathname}${search}`;
 
-  // 1. Rute autentikasi
   const isAuthRoute =
     pathname.startsWith('/login') ||
     pathname.startsWith('/register') ||
     pathname.startsWith('/forgot-password');
 
-  // 2. Rute Publik (/catalog SENGAJA TIDAK dimasukkan ke rute publik demi keamanan sistem)
+  const isStaticAsset = STATIC_ASSET_PATTERN.test(pathname);
+
+  // /catalog sengaja tidak termasuk rute publik sesuai kebijakan akses Lexora
   const isPublicRoute =
     pathname === '/' ||
     isAuthRoute ||
     pathname.startsWith('/api/auth') ||
     pathname.startsWith('/api/cron') ||
     pathname.startsWith('/_next') ||
-    pathname.includes('.');
+    isStaticAsset;
 
-  // A. Jika belum login dan mencoba mengakses rute terproteksi
-  if (!activeUser && !isPublicRoute) {
+  // A. Belum login mencoba mengakses rute terproteksi
+  if (!sessionPayload && !isPublicRoute) {
     const url = request.nextUrl.clone();
     url.pathname = '/login';
     url.searchParams.set('redirectTo', fullDestination);
     return NextResponse.redirect(url);
   }
 
-  // B. Jika sudah login dan mencoba mengakses login/register
-  if (activeUser && isAuthRoute) {
+  // B. Sudah login mencoba mengakses halaman login/register/lupa-sandi
+  if (sessionPayload && isAuthRoute) {
     const redirectPath = activeRole === 'admin' ? '/admin/dashboard' : '/dashboard';
     return NextResponse.redirect(new URL(redirectPath, request.url));
   }
 
-  // C. Proteksi Khusus Area Admin (/admin/*)
+  // C. Proteksi area admin (/admin/*)
   if (pathname.startsWith('/admin')) {
-    if (!activeUser) {
+    if (!sessionPayload) {
       const url = request.nextUrl.clone();
       url.pathname = '/login';
       url.searchParams.set('redirectTo', fullDestination);
@@ -74,4 +60,3 @@ export async function updateSession(request: NextRequest) {
 
   return response;
 }
-

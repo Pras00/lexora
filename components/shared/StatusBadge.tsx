@@ -1,9 +1,9 @@
 import { cn } from '@/lib/utils';
 
 interface StatusBadgeProps {
-  status: string;
-  className?: string;
-  size?: 'sm' | 'md';
+  readonly status: string;
+  readonly className?: string;
+  readonly size?: 'sm' | 'md';
 }
 
 const statusConfig: Record<
@@ -79,6 +79,18 @@ const statusConfig: Record<
     text: 'text-orange-700 dark:text-orange-300',
     dot: 'bg-orange-500',
   },
+  minor: {
+    label: 'Rusak Ringan',
+    bg: 'bg-amber-50 dark:bg-amber-950/40',
+    text: 'text-amber-700 dark:text-amber-300',
+    dot: 'bg-amber-500',
+  },
+  major: {
+    label: 'Rusak Berat',
+    bg: 'bg-orange-50 dark:bg-orange-950/40',
+    text: 'text-orange-700 dark:text-orange-300',
+    dot: 'bg-orange-500',
+  },
   lost: {
     label: 'Hilang',
     bg: 'bg-red-50 dark:bg-red-950/40',
@@ -121,7 +133,11 @@ const statusConfig: Record<
   },
 };
 
-export function StatusBadge({ status, className, size = 'sm' }: StatusBadgeProps) {
+export function StatusBadge({
+  status,
+  className,
+  size = 'sm',
+}: Readonly<StatusBadgeProps>) {
   const config = statusConfig[status.toLowerCase()] || {
     label: status,
     bg: 'bg-slate-100 dark:bg-slate-800',

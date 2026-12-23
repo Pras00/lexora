@@ -25,10 +25,8 @@ INSERT INTO public.profiles (id, email, password_hash, role, full_name, phone, m
     'LX-0002',
     'active'
 )
-ON CONFLICT (email) DO UPDATE 
-SET password_hash = EXCLUDED.password_hash,
-    role = EXCLUDED.role,
-    full_name = EXCLUDED.full_name;
+-- Jangan menimpa password/profil akun yang sudah ada di database
+ON CONFLICT (email) DO NOTHING;
 
 -- 2. Kategori Buku
 INSERT INTO public.categories (id, name, slug, description) VALUES

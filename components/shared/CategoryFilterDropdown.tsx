@@ -13,13 +13,23 @@ interface CategoryFilterDropdownProps {
   className?: string;
 }
 
+function getTriggerClass(isOpen: boolean, isFiltered: boolean): string {
+  if (isOpen) {
+    return 'border-primary ring-2 ring-primary/25 bg-surface text-foreground shadow-xs';
+  }
+  if (isFiltered) {
+    return 'border-primary/50 bg-primary/5 text-primary shadow-2xs hover:bg-primary/10';
+  }
+  return 'border-border bg-surface text-foreground hover:bg-surface-secondary/70 shadow-2xs';
+}
+
 export function CategoryFilterDropdown({
   categories,
   selectedCategory,
   onSelectCategory,
   categoryCounts,
   className = '',
-}: CategoryFilterDropdownProps) {
+}: Readonly<CategoryFilterDropdownProps>) {
   const [isOpen, setIsOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
@@ -65,13 +75,7 @@ export function CategoryFilterDropdown({
         onClick={() => setIsOpen(!isOpen)}
         aria-haspopup="listbox"
         aria-expanded={isOpen}
-        className={`inline-flex items-center justify-between gap-3 px-3.5 py-2 text-xs font-semibold rounded-xl border transition-all cursor-pointer select-none ${
-          isOpen
-            ? 'border-primary ring-2 ring-primary/25 bg-surface text-foreground shadow-xs'
-            : isFiltered
-              ? 'border-primary/50 bg-primary/5 text-primary shadow-2xs hover:bg-primary/10'
-              : 'border-border bg-surface text-foreground hover:bg-surface-secondary/70 shadow-2xs'
-        }`}
+        className={`inline-flex items-center justify-between gap-3 px-3.5 py-2 text-xs font-semibold rounded-xl border transition-all cursor-pointer select-none ${getTriggerClass(isOpen, isFiltered)}`}
       >
         <div className="flex items-center gap-2 min-w-0">
           <SlidersHorizontal

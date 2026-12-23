@@ -1,6 +1,11 @@
+import type { Metadata } from 'next';
 import { sql } from '@/lib/db/neon';
 import { AdminBooksClient } from './AdminBooksClient';
 import { BookWithCategory, Category } from '@/types';
+
+export const metadata: Metadata = {
+  title: 'Katalog Buku — Admin Lexora',
+};
 
 export default async function AdminBooksPage() {
   let books: BookWithCategory[] = [];

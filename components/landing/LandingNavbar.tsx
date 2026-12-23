@@ -23,12 +23,38 @@ const NAV_CHAPTERS = [
   { id: 'close', label: 'Keanggotaan', progress: 0 },
 ];
 
+function getHeaderSurfaceClass(
+  isDark: boolean,
+  isRoomDark: boolean,
+  scrolled: boolean
+): string {
+  if (isDark) {
+    return isRoomDark
+      ? 'bg-lib-ink/75 text-lib-paper border-b border-lib-line-dark backdrop-blur-md'
+      : 'bg-lib-cobalt/90 text-lib-paper border-b border-lib-line-dark backdrop-blur-md';
+  }
+  return scrolled
+    ? 'bg-lib-paper/92 text-lib-ink border-b border-lib-line backdrop-blur-md'
+    : 'bg-lib-paper/0 text-lib-ink border-b border-transparent';
+}
+
+function getChapterLinkClass(isDark: boolean, isActive: boolean): string {
+  if (isDark) {
+    return isActive
+      ? 'text-lib-paper'
+      : 'text-lib-paper/65 hover:text-lib-paper';
+  }
+  return isActive
+    ? 'text-lib-vermilion'
+    : 'text-lib-muted hover:text-lib-ink';
+}
+
 export function LandingNavbar({
   user,
   reducedMotion,
   isTouring,
   onStopTour,
-}: LandingNavbarProps) {
+}: Readonly<LandingNavbarProps>) {
   const [stageState, setStageState] = useState<ActiveStageState>({
     id: 'opening',
     surface: 'light',
@@ -63,15 +89,7 @@ export function LandingNavbar({
 
   return (
     <header
-      className={`fixed top-0 inset-x-0 z-50 h-16 transition-colors duration-300 ${
-        isDark
-          ? isRoomDark
-            ? 'bg-lib-ink/75 text-lib-paper border-b border-lib-line-dark backdrop-blur-md'
-            : 'bg-lib-cobalt/90 text-lib-paper border-b border-lib-line-dark backdrop-blur-md'
-          : stageState.scrolled
-            ? 'bg-lib-paper/92 text-lib-ink border-b border-lib-line backdrop-blur-md'
-            : 'bg-lib-paper/0 text-lib-ink border-b border-transparent'
-      }`}
+      className={`fixed top-0 inset-x-0 z-50 h-16 transition-colors duration-300 ${getHeaderSurfaceClass(isDark, isRoomDark, stageState.scrolled)}`}
     >
       <div className="max-w-7xl mx-auto h-full px-5 sm:px-8 flex items-center justify-between gap-4">
         <Link
@@ -94,15 +112,7 @@ export function LandingNavbar({
                 key={item.id}
                 type="button"
                 onClick={() => handleJump(item.id, item.progress)}
-                className={`text-sm font-semibold whitespace-nowrap transition-colors cursor-pointer py-1 ${
-                  isDark
-                    ? isActive
-                      ? 'text-lib-paper'
-                      : 'text-lib-paper/65 hover:text-lib-paper'
-                    : isActive
-                      ? 'text-lib-vermilion'
-                      : 'text-lib-muted hover:text-lib-ink'
-                }`}
+                className={`text-sm font-semibold whitespace-nowrap transition-colors cursor-pointer py-1 ${getChapterLinkClass(isDark, isActive)}`}
               >
                 {item.label}
               </button>

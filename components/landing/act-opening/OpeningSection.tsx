@@ -13,7 +13,7 @@ import {
   QrCode,
 } from 'lucide-react';
 import { LexoraMark } from '@/components/shared/LexoraLogo';
-import { useStage } from '@/hooks/use-stage';
+import { useStage } from '@/lib/hooks/use-stage';
 import { scrollEngine } from '@/lib/scroll/engine';
 import { clamp } from '@/lib/scroll/math';
 import { GoldenDustCanvas } from './GoldenDustCanvas';
@@ -22,13 +22,10 @@ import {
   openingChoreography,
   type FlyThroughMetrics,
 } from './choreography';
-import type { ShelfBook } from '../types';
-
 interface OpeningSectionProps {
-  books: ShelfBook[];
-  isAuthenticated: boolean;
-  isTouring: boolean;
-  onStartTour: () => void;
+  readonly isAuthenticated: boolean;
+  readonly isTouring: boolean;
+  readonly onStartTour: () => void;
 }
 
 interface RoomHotspot {
@@ -65,7 +62,7 @@ const HOTSPOTS: RoomHotspot[] = [
     shortLabel: 'Pojok Sains',
     tag: 'RAK B & E · 255+ JUDUL',
     title: 'Jelajahi semesta, sejarah, hingga pengembangan diri.',
-    body: 'Pinjam hingga 3 buku sekaligus untuk 14 hari penuh, gratis tanpa biaya reservasi, dan bisa diperpanjang mandiri.',
+    body: 'Pinjam hingga 5 buku sekaligus untuk 14 hari penuh, gratis tanpa biaya reservasi, dan bisa diperpanjang mandiri.',
     ctaLabel: 'Lihat Alasan Lexora',
     jumpTarget: { id: 'manifesto', progress: 0.35 },
     posClass: 'hotspot-science',
@@ -91,7 +88,7 @@ export function OpeningSection({
   isAuthenticated,
   isTouring,
   onStartTour,
-}: OpeningSectionProps) {
+}: Readonly<OpeningSectionProps>) {
   const [hudHidden, setHudHidden] = useState(false);
   const [dustActive, setDustActive] = useState(false);
   const [roomInteractive, setRoomInteractive] = useState(false);

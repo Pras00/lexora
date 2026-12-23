@@ -7,7 +7,7 @@ import {
   Plus_Jakarta_Sans,
 } from 'next/font/google';
 import './globals.css';
-import { ThemeProvider } from '@/components/theme-provider';
+import { ThemeProvider } from '@/components/ThemeProvider';
 
 const fraunces = Fraunces({
   subsets: ['latin'],

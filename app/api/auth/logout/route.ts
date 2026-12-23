@@ -1,16 +1,8 @@
 import { NextResponse } from 'next/server';
-import { SESSION_COOKIE_NAME } from '@/lib/auth';
+import { SESSION_COOKIE_NAME, getSessionCookieOptions } from '@/lib/auth';
 
-export async function POST() {
+export function POST() {
   const response = NextResponse.json({ success: true });
-
-  // Bersihkan cookie sesi
-  response.cookies.delete(SESSION_COOKIE_NAME);
-  response.cookies.set(SESSION_COOKIE_NAME, '', {
-    httpOnly: true,
-    path: '/',
-    maxAge: 0,
-  });
-
+  response.cookies.set(SESSION_COOKIE_NAME, '', getSessionCookieOptions(0));
   return response;
 }
