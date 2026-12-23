@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { getCurrentUser } from '@/lib/auth';
+import { markOverdueLoans } from '@/lib/services/circulation';
 import { sql } from '@/lib/db/neon';
 import { PageHeader } from '@/components/shared/PageHeader';
 import { StatCard } from '@/components/dashboard/StatCard';
@@ -89,6 +90,7 @@ export default async function DashboardPage() {
     const { user } = await getCurrentUser();
 
     if (user && process.env.DATABASE_URL) {
+      await markOverdueLoans();
       const [loansData, pendingCount, unpaidFines, completedCount, passesData] =
         await Promise.all([
           sql`
@@ -107,12 +109,12 @@ export default async function DashboardPage() {
                 WHERE li.loan_id = l.id
               ) as items
             FROM loans l
-            WHERE l.user_id = ${user.id} AND l.status = 'active'
+            WHERE l.user_id = ${user.id} AND l.status IN ('active', 'overdue')
             LIMIT 10
           `,
           sql`SELECT count(*) as count FROM loan_requests WHERE user_id = ${user.id} AND status = 'pending'`,
           sql`SELECT COALESCE(SUM(amount), 0) as total FROM fines WHERE user_id = ${user.id} AND status = 'unpaid'`,
-          sql`SELECT count(*) as count FROM loans WHERE user_id = ${user.id} AND status = 'completed'`,
+          sql`SELECT count(*) as count FROM loan_items li JOIN loans l ON l.id = li.loan_id WHERE l.user_id = ${user.id} AND li.status = 'returned'`,
           sql`
             SELECT lr.id, lr.request_number,
               json_build_object('id', pp.id, 'pickup_code', pp.pickup_code, 'expires_at', pp.expires_at) as pass
@@ -128,7 +130,9 @@ export default async function DashboardPage() {
         activeLoansCount = currentLoans.reduce(
           (acc, loan) =>
             acc +
-            (loan.items?.filter((i: LoanItem) => i.status === 'borrowed').length || 0),
+            (loan.items?.filter(
+              (i: LoanItem) => i.status === 'borrowed' || i.status === 'overdue'
+            ).length || 0),
           0
         );
       }
@@ -255,7 +259,12 @@ export default async function DashboardPage() {
         {currentLoans.length > 0 ? (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {currentLoans.slice(0, 4).flatMap((loan) =>
-              loan.items?.map((item: LoanItem) => {
+              loan.items
+                ?.filter(
+                  (item: LoanItem) =>
+                    item.status === 'borrowed' || item.status === 'overdue'
+                )
+                .map((item: LoanItem) => {
                 const urgency = getDueUrgency(item.due_date);
 
                 return (

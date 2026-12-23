@@ -285,7 +285,7 @@ DECLARE
 BEGIN
     -- Validasi status request saat ini
     SELECT status INTO req_status FROM public.loan_requests WHERE id = p_request_id FOR UPDATE;
-    IF req_status != 'pending' THEN
+    IF req_status IS DISTINCT FROM 'pending' THEN
         RAISE EXCEPTION 'Pengajuan ini sudah tidak berstatus pending.';
     END IF;
 

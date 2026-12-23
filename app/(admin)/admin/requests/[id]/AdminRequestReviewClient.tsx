@@ -528,6 +528,20 @@ export function AdminRequestReviewClient({
 
       {errorMsg && <AlertBanner type="error" message={errorMsg} />}
 
+      {isPending &&
+        (request.user?.status === 'blocked' ||
+          request.user?.status === 'suspended' ||
+          userUnpaidFines > 0) && (
+          <AlertBanner
+            type="error"
+            message={`Perhatian sebelum menyetujui: status anggota saat ini "${request.user?.status || 'active'}"${
+              userUnpaidFines > 0
+                ? ` dengan tunggakan denda ${formatCurrency(userUnpaidFines)}`
+                : ''
+            }.`}
+          />
+        )}
+
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
         <div className="lg:col-span-8 space-y-4">
           <div className="p-5 sm:p-6 rounded-2xl border border-border bg-surface shadow-xs space-y-4">

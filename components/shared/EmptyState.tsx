@@ -15,13 +15,13 @@ export function EmptyState({
   action,
 }: Readonly<EmptyStateProps>) {
   return (
-    <div className="flex flex-col items-center justify-center text-center p-8 md:p-12 rounded-2xl border border-dashed border-border bg-surface/50">
-      <div className="flex items-center justify-center w-12 h-12 rounded-xl bg-slate-100 dark:bg-slate-800 text-muted mb-4">
-        <Icon className="w-6 h-6" />
+    <div className="flex flex-col items-center justify-center text-center px-6 py-12 rounded-2xl border border-border bg-surface shadow-xs">
+      <div className="flex items-center justify-center w-12 h-12 rounded-2xl bg-surface-secondary text-muted mb-3.5">
+        <Icon className="w-5 h-5" aria-hidden="true" />
       </div>
-      <h3 className="text-base font-semibold text-foreground">{title}</h3>
-      <p className="text-sm text-muted max-w-sm mt-1 mb-5">{description}</p>
-      {action && <div>{action}</div>}
+      <h3 className="text-sm sm:text-base font-semibold text-foreground">{title}</h3>
+      <p className="text-sm text-muted max-w-sm mt-1 leading-relaxed">{description}</p>
+      {action && <div className="mt-5">{action}</div>}
     </div>
   );
 }

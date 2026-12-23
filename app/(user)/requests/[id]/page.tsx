@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { notFound, redirect } from 'next/navigation';
 import { getCurrentUser } from '@/lib/auth';
 import { queryRows } from '@/lib/db/neon';
+import { processExpiredRequests } from '@/lib/services/request-expiry';
 import { uuidSchema } from '@/lib/validations/common.schema';
 import type { LoanRequestWithDetails } from '@/types';
 import { RequestDetailClient } from './RequestDetailClient';
@@ -31,6 +32,7 @@ export default async function RequestDetailPage({
   let request: LoanRequestWithDetails | null = null;
 
   try {
+    await processExpiredRequests();
     const rows = isAdmin
       ? await queryRows<LoanRequestWithDetails>`
           SELECT lr.*,

@@ -42,6 +42,7 @@ export async function updateMemberStatus(
             updated_at = now()
         WHERE id = ${idCheck.data}
           AND role != 'admin'
+          AND status != 'blocked'
         RETURNING id
       `;
     } else if (statusCheck.data === 'active') {

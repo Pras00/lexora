@@ -4,8 +4,9 @@ import { useState, useRef, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
-import { User, LogOut, Settings, ShieldCheck, LayoutDashboard } from 'lucide-react';
+import { LogOut, Settings, ShieldCheck, LayoutDashboard } from 'lucide-react';
 import { useCartStore } from '@/stores/cart.store';
+import { UserAvatar } from '@/components/shared/UserAvatar';
 import type { Profile } from '@/types';
 
 interface UserMenuProps {
@@ -76,9 +77,10 @@ export function UserMenu({ user }: Readonly<UserMenuProps>) {
         aria-haspopup="menu"
         aria-label="Buka menu profil"
       >
-        <div className="w-9 h-9 rounded-xl bg-primary text-white flex items-center justify-center shadow-xs hover:bg-primary-hover transition-colors">
-          <User className="w-5 h-5" aria-hidden="true" />
-        </div>
+        <UserAvatar name={fullName} size="md" className="border border-primary/15" />
+        <span className="hidden sm:block text-xs font-semibold text-foreground max-w-44 truncate pr-1">
+          {fullName}
+        </span>
       </button>
 
       <AnimatePresence>
@@ -88,7 +90,7 @@ export function UserMenu({ user }: Readonly<UserMenuProps>) {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 8, scale: 0.95 }}
             transition={{ duration: 0.15, ease: 'easeOut' }}
-            className="absolute right-0 mt-2 w-64 rounded-2xl border border-border bg-surface shadow-xl py-2 z-50 text-sm"
+            className="absolute right-0 mt-2 w-64 rounded-2xl border border-border bg-surface shadow-lg py-2 z-50 text-sm"
           >
             <div className="px-4 py-3 border-b border-border">
               <div className="flex items-center gap-2">

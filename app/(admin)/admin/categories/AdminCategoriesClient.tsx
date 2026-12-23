@@ -1,12 +1,15 @@
 'use client';
 
 import { useState, useMemo, type SyntheticEvent } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Plus, Trash2, Tag, BookOpen, Edit3, FolderOpen } from 'lucide-react';
 import type { Category } from '@/types';
 import { PageHeader } from '@/components/shared/PageHeader';
 import { EmptyState } from '@/components/shared/EmptyState';
 import { SearchInput } from '@/components/shared/SearchInput';
+import { Pagination } from '@/components/shared/Pagination';
+import { DataTableCard, DataTableHeader } from '@/components/shared/DataTable';
 import { AlertBanner } from '@/components/shared/AlertBanner';
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
 import {
@@ -36,6 +39,8 @@ export function AdminCategoriesClient({
 }: Readonly<AdminCategoriesClientProps>) {
   const router = useRouter();
   const [searchQuery, setSearchQuery] = useState('');
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
   const [editingCategory, setEditingCategory] =
     useState<CategoryWithCount | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<CategoryWithCount | null>(
@@ -60,6 +65,13 @@ export function AdminCategoriesClient({
         Boolean(c.description?.toLowerCase().includes(q))
     );
   }, [categories, searchQuery]);
+
+  const totalPages = Math.ceil(filteredCategories.length / pageSize) || 1;
+  const activePage = Math.min(currentPage, totalPages);
+  const paginatedCategories = useMemo(() => {
+    const start = (activePage - 1) * pageSize;
+    return filteredCategories.slice(start, start + pageSize);
+  }, [filteredCategories, activePage, pageSize]);
 
   const handleStartEdit = (cat: CategoryWithCount) => {
     setEditingCategory(cat);
@@ -239,9 +251,8 @@ export function AdminCategoriesClient({
         </form>
 
         <div className="lg:col-span-2 space-y-3">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-2xl border border-border bg-surface shadow-xs">
-            <span className="text-xs text-muted">
-              Menampilkan{' '}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <span className="text-xs text-muted tabular-nums">
               <strong className="font-semibold text-foreground">
                 {filteredCategories.length}
               </strong>{' '}
@@ -251,113 +262,113 @@ export function AdminCategoriesClient({
             <div className="w-full sm:w-64">
               <SearchInput
                 value={searchQuery}
-                onChange={setSearchQuery}
+                onChange={(val) => {
+                  setSearchQuery(val);
+                  setCurrentPage(1);
+                }}
                 placeholder="Cari nama atau slug..."
               />
             </div>
           </div>
 
           {filteredCategories.length > 0 ? (
-            <div className="rounded-2xl border border-border bg-surface overflow-hidden shadow-xs">
-              <div className="overflow-x-auto overflow-y-auto max-h-128">
-                <table className="w-full text-left text-xs">
-                  <thead className="sticky top-0 z-10 bg-surface-secondary border-b border-border text-muted font-semibold text-xs shadow-2xs">
-                    <tr>
-                      <th className="px-5 py-3.5 bg-surface-secondary">
-                        Kategori & Slug
-                      </th>
-                      <th className="px-5 py-3.5 bg-surface-secondary">
-                        Deskripsi
-                      </th>
-                      <th className="px-5 py-3.5 text-center bg-surface-secondary">
-                        Jumlah Koleksi
-                      </th>
-                      <th className="px-5 py-3.5 text-right bg-surface-secondary">
-                        Aksi
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-border/60 text-foreground">
-                    {filteredCategories.map((c) => {
-                      const isEditing = editingCategory?.id === c.id;
+            <DataTableCard
+              footer={
+                <Pagination
+                  currentPage={activePage}
+                  totalPages={totalPages}
+                  totalItems={filteredCategories.length}
+                  pageSize={pageSize}
+                  onPageChange={setCurrentPage}
+                  onPageSizeChange={setPageSize}
+                />
+              }
+            >
+              <table className="w-full text-sm">
+                <DataTableHeader>
+                  <tr>
+                    <th className="px-5 py-3 text-left">Kategori</th>
+                    <th className="px-5 py-3 text-left">Deskripsi</th>
+                    <th className="px-5 py-3 text-right whitespace-nowrap">Koleksi</th>
+                    <th className="px-5 py-3 text-right">Aksi</th>
+                  </tr>
+                </DataTableHeader>
+                <tbody className="divide-y divide-border/70 text-foreground">
+                  {paginatedCategories.map((c) => {
+                    const isEditing = editingCategory?.id === c.id;
 
-                      return (
-                        <tr
-                          key={c.id}
-                          className={`hover:bg-surface-secondary/40 transition-colors ${
-                            isEditing ? 'bg-primary/5' : ''
-                          }`}
-                        >
-                          <td className="px-5 py-3.5 min-w-48">
-                            <div className="flex items-center gap-3">
-                              <div className="w-8 h-8 rounded-lg bg-primary/10 text-primary flex items-center justify-center shrink-0">
-                                <Tag className="w-4 h-4" aria-hidden="true" />
-                              </div>
-                              <div className="min-w-0">
-                                <span className="font-semibold text-foreground text-xs block truncate">
-                                  {c.name}
-                                </span>
-                                <span className="lib-index-label text-xs text-muted block mt-0.5">
-                                  /{c.slug}
-                                </span>
-                              </div>
+                    return (
+                      <tr
+                        key={c.id}
+                        className={`hover:bg-surface-secondary/45 transition-colors ${
+                          isEditing ? 'bg-accent-subtle/40' : ''
+                        }`}
+                      >
+                        <td className="px-5 py-3.5 min-w-48">
+                          <div className="flex items-center gap-3">
+                            <div className="w-8 h-8 rounded-lg bg-accent-subtle text-primary dark:text-accent flex items-center justify-center shrink-0">
+                              <Tag className="w-4 h-4" aria-hidden="true" />
                             </div>
-                          </td>
-
-                          <td className="px-5 py-3.5 text-muted max-w-xs leading-relaxed">
-                            <span className="line-clamp-2">
-                              {c.description || '-'}
-                            </span>
-                          </td>
-
-                          <td className="px-5 py-3.5 text-center whitespace-nowrap">
-                            <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-surface-secondary text-muted border border-border">
-                              <BookOpen
-                                className="w-3 h-3 text-muted shrink-0"
-                                aria-hidden="true"
-                              />
-                              <span>
-                                <strong className="font-semibold text-foreground">
-                                  {c.booksCount}
-                                </strong>{' '}
-                                koleksi
+                            <div className="min-w-0">
+                              <span className="font-semibold text-foreground text-xs block truncate">
+                                {c.name}
+                              </span>
+                              <span className="text-xs text-muted block mt-0.5 truncate">
+                                /{c.slug}
                               </span>
                             </div>
-                          </td>
+                          </div>
+                        </td>
 
-                          <td className="px-5 py-3.5 text-right whitespace-nowrap">
-                            <div className="flex items-center justify-end gap-1.5">
-                              <button
-                                type="button"
-                                onClick={() => handleStartEdit(c)}
-                                className={`p-2 rounded-lg border transition-colors cursor-pointer shadow-2xs ${
-                                  isEditing
-                                    ? 'border-primary bg-primary/15 text-primary'
-                                    : 'border-border bg-surface hover:bg-surface-secondary text-muted hover:text-foreground'
-                                }`}
-                                aria-label={`Ubah kategori ${c.name}`}
-                                title="Ubah Data Kategori"
-                              >
-                                <Edit3 className="w-3.5 h-3.5" />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => setDeleteTarget(c)}
-                                className="p-2 rounded-lg border border-transparent hover:border-rose-200 dark:hover:border-rose-900/50 hover:bg-rose-50 dark:hover:bg-rose-950/30 text-muted hover:text-rose-600 transition-colors cursor-pointer"
-                                aria-label={`Hapus kategori ${c.name}`}
-                                title="Hapus Kategori"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            </div>
+                        <td className="px-5 py-3.5 text-xs text-muted max-w-xs leading-relaxed">
+                          <span className="line-clamp-2">
+                            {c.description || '-'}
+                          </span>
+                        </td>
+
+                        <td className="px-5 py-3.5 text-right whitespace-nowrap">
+                          <Link
+                            href={`/admin/books?category=${c.id}`}
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-surface-secondary text-foreground hover:bg-accent-subtle hover:text-primary dark:hover:text-accent transition-colors tabular-nums"
+                            title={`Lihat buku dalam kategori ${c.name}`}
+                          >
+                            <BookOpen className="w-3 h-3 shrink-0" aria-hidden="true" />
+                            <span>{c.booksCount} buku</span>
+                          </Link>
+                        </td>
+
+                        <td className="px-5 py-3.5 text-right whitespace-nowrap">
+                          <div className="flex items-center justify-end gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => handleStartEdit(c)}
+                              className={`w-9 h-9 inline-flex items-center justify-center rounded-xl border transition-colors cursor-pointer ${
+                                isEditing
+                                  ? 'border-primary bg-accent-subtle text-primary dark:text-accent'
+                                  : 'border-border bg-surface hover:bg-surface-secondary text-muted hover:text-foreground'
+                              }`}
+                              aria-label={`Ubah kategori ${c.name}`}
+                              title="Ubah Data Kategori"
+                            >
+                              <Edit3 className="w-4 h-4" aria-hidden="true" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setDeleteTarget(c)}
+                              className="w-9 h-9 inline-flex items-center justify-center rounded-xl border border-transparent hover:border-rose-200 dark:hover:border-rose-900/50 hover:bg-rose-50 dark:hover:bg-rose-950/30 text-muted hover:text-rose-600 transition-colors cursor-pointer"
+                              aria-label={`Hapus kategori ${c.name}`}
+                              title="Hapus Kategori"
+                            >
+                              <Trash2 className="w-4 h-4" aria-hidden="true" />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </DataTableCard>
           ) : (
             <EmptyState
               icon={FolderOpen}

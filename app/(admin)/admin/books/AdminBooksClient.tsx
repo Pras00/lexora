@@ -1,17 +1,18 @@
 'use client';
 
-import { useState, useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
-import { useRouter } from 'next/navigation';
-import { Plus, Edit3, Trash2, BookOpen } from 'lucide-react';
-import { BookWithCategory, Category } from '@/types';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { BookOpen, Edit3, Plus, Trash2 } from 'lucide-react';
+import type { BookWithCategory, Category } from '@/types';
 import { PageHeader } from '@/components/shared/PageHeader';
 import { SearchInput } from '@/components/shared/SearchInput';
 import { StatusBadge } from '@/components/shared/StatusBadge';
 import { EmptyState } from '@/components/shared/EmptyState';
 import { Pagination } from '@/components/shared/Pagination';
 import { CategoryFilterDropdown } from '@/components/shared/CategoryFilterDropdown';
+import { DataTableCard, DataTableHeader } from '@/components/shared/DataTable';
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
 import { AlertBanner } from '@/components/shared/AlertBanner';
 import { formatCurrency } from '@/lib/utils';
@@ -27,8 +28,12 @@ export function AdminBooksClient({
   categories,
 }: Readonly<AdminBooksClientProps>) {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const initialCategory = searchParams.get('category') || 'all';
   const [search, setSearch] = useState('');
-  const [selectedCat, setSelectedCat] = useState('all');
+  const [selectedCat, setSelectedCat] = useState(
+    categories.some((c) => c.id === initialCategory) ? initialCategory : 'all'
+  );
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const [deleteTarget, setDeleteTarget] = useState<{
@@ -51,7 +56,6 @@ export function AdminBooksClient({
     setCurrentPage(1);
   };
 
-  // Hitung jumlah buku per kategori secara dinamis dari initialBooks
   const categoryCounts = useMemo(() => {
     const counts: Record<string, number> = { all: initialBooks.length };
     for (const book of initialBooks) {
@@ -62,23 +66,19 @@ export function AdminBooksClient({
     return counts;
   }, [initialBooks]);
 
-  // Filter daftar buku
   const filteredBooks = useMemo(() => {
+    const q = search.toLowerCase().trim();
     return initialBooks.filter((b) => {
       if (selectedCat !== 'all' && b.category_id !== selectedCat) return false;
-      if (search.trim()) {
-        const q = search.toLowerCase();
-        return (
-          b.title.toLowerCase().includes(q) ||
-          b.author.toLowerCase().includes(q) ||
-          Boolean(b.isbn?.toLowerCase().includes(q))
-        );
-      }
-      return true;
+      if (!q) return true;
+      return (
+        b.title.toLowerCase().includes(q) ||
+        b.author.toLowerCase().includes(q) ||
+        Boolean(b.isbn?.toLowerCase().includes(q))
+      );
     });
   }, [initialBooks, search, selectedCat]);
 
-  // Hitung total halaman & slice data untuk halaman aktif
   const totalPages = Math.ceil(filteredBooks.length / pageSize) || 1;
   const activePage = Math.min(currentPage, totalPages);
 
@@ -120,48 +120,51 @@ export function AdminBooksClient({
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Manajemen Katalog Buku"
-        description="Kelola seluruh data inventori koleksi fisik perpustakaan."
+        title="Katalog Buku"
+        description="Kelola inventori, stok fisik, harga ganti rugi, dan status buku di katalog."
         action={
           <Link
             href="/admin/books/new"
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-primary hover:bg-primary-hover text-white text-xs font-bold transition-all shadow-xs active:scale-95 cursor-pointer"
+            className="inline-flex items-center gap-1.5 min-h-10 px-4 rounded-xl bg-primary hover:bg-primary-hover text-white text-xs font-semibold transition-colors shadow-xs"
           >
-            <Plus className="w-4 h-4" />
-            <span>Tambah Buku Baru</span>
+            <Plus className="w-4 h-4" aria-hidden="true" />
+            <span>Tambah Buku</span>
           </Link>
         }
       />
 
-      {/* Filter Bar & Searchbar yang Dioptimalkan */}
       {feedback && <AlertBanner type={feedback.type} message={feedback.text} />}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 rounded-2xl border border-border bg-surface shadow-xs">
+
+      {/* Toolbar tanpa nested border box */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="w-full sm:w-80">
           <SearchInput
             value={search}
             onChange={handleSearchChange}
-            placeholder="Cari judul, ISBN, pengarang... (/)"
+            placeholder="Cari judul, ISBN, atau penulis..."
           />
         </div>
 
         <div className="flex flex-wrap items-center justify-between sm:justify-end gap-3 w-full sm:w-auto">
-          <div className="flex items-center gap-2">
-            <span className="text-xs text-muted">
-              Menampilkan <strong className="text-foreground font-semibold">{filteredBooks.length}</strong> dari {initialBooks.length} buku
-            </span>
-            {(search || selectedCat !== 'all') && (
-              <button
-                type="button"
-                onClick={() => {
-                  handleSearchChange('');
-                  handleCategoryChange('all');
-                }}
-                className="text-xs text-primary hover:underline font-medium cursor-pointer"
-              >
-                (Reset filter)
-              </button>
-            )}
-          </div>
+          <span className="text-xs text-muted tabular-nums">
+            <strong className="text-foreground font-semibold">
+              {filteredBooks.length}
+            </strong>{' '}
+            dari {initialBooks.length} buku
+          </span>
+
+          {(search || selectedCat !== 'all') && (
+            <button
+              type="button"
+              onClick={() => {
+                handleSearchChange('');
+                handleCategoryChange('all');
+              }}
+              className="text-xs text-primary dark:text-accent hover:underline font-medium cursor-pointer"
+            >
+              Reset
+            </button>
+          )}
 
           <CategoryFilterDropdown
             categories={categories}
@@ -172,145 +175,138 @@ export function AdminBooksClient({
         </div>
       </div>
 
-      {/* Tabel Buku dengan Pagination Terintegrasi */}
       {filteredBooks.length > 0 ? (
-        <div className="rounded-2xl border border-border bg-surface overflow-hidden shadow-xs">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-surface-secondary/70 border-b border-border text-muted font-semibold text-xs">
-                <tr>
-                  <th className="px-5 py-3.5">Koleksi Buku</th>
-                  <th className="px-5 py-3.5">Kategori</th>
-                  <th className="px-5 py-3.5">ISBN</th>
-                  <th className="px-5 py-3.5">Nilai Buku</th>
-                  <th className="px-5 py-3.5 text-center">Stok Rak</th>
-                  <th className="px-5 py-3.5">Status</th>
-                  <th className="px-5 py-3.5 text-right">Aksi</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border/60 text-foreground">
-                {paginatedBooks.map((book) => (
-                  <tr
-                    key={book.id}
-                    className="hover:bg-surface-secondary/40 transition-colors"
-                  >
-                    {/* Koleksi Buku (Sampul Mini + Judul Lora + Pengarang) */}
-                    <td className="px-5 py-3.5 min-w-72">
-                      <div className="flex items-center gap-3">
-                        <div className="relative w-9 h-12 rounded-lg overflow-hidden bg-surface-secondary border border-border/80 shrink-0 shadow-2xs">
-                          {book.cover_url ? (
-                            <Image
-                              src={book.cover_url}
-                              alt={book.title}
-                              fill
-                              sizes="36px"
-                              className="object-cover"
-                            />
-                          ) : (
-                            <div className="flex items-center justify-center h-full text-muted">
-                              <BookOpen className="w-4 h-4 opacity-40" />
-                            </div>
-                          )}
-                          <div className="absolute inset-y-0 left-0 w-1 bg-linear-to-r from-black/40 via-white/10 to-transparent pointer-events-none" />
-                        </div>
-
-                        <div className="min-w-0">
-                          <h4 className="font-serif font-medium text-sm text-foreground line-clamp-1 leading-snug">
-                            {book.title}
-                          </h4>
-                          <p className="text-xs text-muted mt-0.5 truncate">
-                            {book.author} {book.published_year ? `· ${book.published_year}` : ''}
-                          </p>
-                        </div>
+        <DataTableCard
+          footer={
+            <Pagination
+              currentPage={activePage}
+              totalPages={totalPages}
+              totalItems={filteredBooks.length}
+              pageSize={pageSize}
+              onPageChange={setCurrentPage}
+              onPageSizeChange={setPageSize}
+            />
+          }
+        >
+          <table className="w-full text-sm">
+            <DataTableHeader>
+              <tr>
+                <th className="px-3.5 xl:px-4 py-3 text-left">Koleksi Buku</th>
+                <th className="px-3.5 xl:px-4 py-3 text-left">Kategori</th>
+                <th className="px-3.5 xl:px-4 py-3 text-left">ISBN</th>
+                <th className="px-3.5 xl:px-4 py-3 text-right whitespace-nowrap">Nilai</th>
+                <th className="px-3.5 xl:px-4 py-3 text-right whitespace-nowrap">Stok</th>
+                <th className="px-3.5 xl:px-4 py-3 text-left">Status</th>
+                <th className="px-3.5 xl:px-4 py-3 text-right">Aksi</th>
+              </tr>
+            </DataTableHeader>
+            <tbody className="divide-y divide-border/70 text-foreground">
+              {paginatedBooks.map((book) => (
+                <tr
+                  key={book.id}
+                  className="hover:bg-surface-secondary/45 transition-colors"
+                >
+                  <td className="px-3.5 xl:px-4 py-3.5 min-w-52 max-w-64 xl:max-w-72">
+                    <div className="flex items-center gap-3">
+                      <div className="relative w-9 h-13 rounded-lg overflow-hidden bg-surface-secondary border border-border/80 shrink-0 shadow-2xs">
+                        {book.cover_url ? (
+                          <Image
+                            src={book.cover_url}
+                            alt={book.title}
+                            fill
+                            sizes="36px"
+                            className="object-cover"
+                          />
+                        ) : (
+                          <div className="flex items-center justify-center h-full text-muted">
+                            <BookOpen className="w-4 h-4 opacity-50" aria-hidden="true" />
+                          </div>
+                        )}
                       </div>
-                    </td>
 
-                    {/* Kategori (Soft Pill Badge) */}
-                    <td className="px-5 py-3.5 whitespace-nowrap">
-                      <span className="inline-block px-2.5 py-0.5 rounded-full text-xs font-medium bg-surface-secondary text-muted border border-border/70">
-                        {book.category?.name || 'Umum'}
+                      <div className="min-w-0">
+                        <h3 className="font-semibold text-xs xl:text-sm text-foreground line-clamp-1 leading-snug">
+                          {book.title}
+                        </h3>
+                        <p className="text-xs text-muted mt-0.5 truncate">
+                          {book.author}
+                          {book.published_year ? ` · ${book.published_year}` : ''}
+                        </p>
+                      </div>
+                    </div>
+                  </td>
+
+                  <td className="px-3.5 xl:px-4 py-3.5 whitespace-nowrap">
+                    <span className="inline-block px-2 py-0.5 rounded-full text-xs font-medium bg-surface-secondary text-foreground/80">
+                      {book.category?.name || 'Umum'}
+                    </span>
+                  </td>
+
+                  <td className="px-3.5 xl:px-4 py-3.5 whitespace-nowrap text-xs text-muted tabular-nums">
+                    {book.isbn || '-'}
+                  </td>
+
+                  <td className="px-3.5 xl:px-4 py-3.5 whitespace-nowrap text-right text-xs font-medium text-foreground tabular-nums">
+                    {formatCurrency(book.price)}
+                  </td>
+
+                  <td className="px-3.5 xl:px-4 py-3.5 whitespace-nowrap text-right">
+                    {book.available_stock > 0 ? (
+                      <span className="inline-flex items-center gap-1 text-xs tabular-nums">
+                        <strong className="font-semibold text-emerald-700 dark:text-emerald-300">
+                          {book.available_stock}
+                        </strong>
+                        <span className="text-muted">/ {book.total_stock}</span>
                       </span>
-                    </td>
+                    ) : (
+                      <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 tabular-nums">
+                        0 / {book.total_stock}
+                      </span>
+                    )}
+                  </td>
 
-                    {/* ISBN (Rapi 1 Baris) */}
-                    <td className="px-5 py-3.5 whitespace-nowrap text-xs text-muted">
-                      {book.isbn || '-'}
-                    </td>
+                  <td className="px-3.5 xl:px-4 py-3.5 whitespace-nowrap">
+                    <StatusBadge status={book.status} />
+                  </td>
 
-                    {/* Nilai Buku */}
-                    <td className="px-5 py-3.5 whitespace-nowrap text-xs font-medium text-foreground">
-                      {formatCurrency(book.price)}
-                    </td>
-
-                    {/* Stok Rak */}
-                    <td className="px-5 py-3.5 whitespace-nowrap text-center">
-                      {book.available_stock > 0 ? (
-                        <div className="inline-flex items-center gap-1 text-xs">
-                          <span className="font-semibold text-emerald-600 dark:text-emerald-400">
-                            {book.available_stock}
-                          </span>
-                          <span className="text-muted">/ {book.total_stock} eks.</span>
-                        </div>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-900/40">
-                          Habis (0)
-                        </span>
-                      )}
-                    </td>
-
-                    {/* Status */}
-                    <td className="px-5 py-3.5 whitespace-nowrap">
-                      <StatusBadge status={book.status} />
-                    </td>
-
-                    {/* Aksi */}
-                    <td className="px-5 py-3.5 text-right whitespace-nowrap">
-                      <div className="flex items-center justify-end gap-1.5">
-                        <Link
-                          href={`/admin/books/${book.id}/edit`}
-                          className="p-1.5 rounded-lg border border-border bg-surface hover:bg-surface-secondary text-muted hover:text-foreground transition-colors cursor-pointer shadow-2xs"
-                          title="Ubah Data Buku"
-                        >
-                          <Edit3 className="w-3.5 h-3.5" />
-                        </Link>
-                        <button
-                          type="button"
-                          onClick={() => setDeleteTarget({ id: book.id, title: book.title })}
-                          className="p-1.5 rounded-lg border border-transparent hover:border-rose-200 dark:hover:border-rose-900/50 hover:bg-rose-50 dark:hover:bg-rose-950/30 text-muted hover:text-rose-600 transition-colors cursor-pointer"
-                          title="Hapus Buku"
-                          aria-label={`Hapus buku ${book.title}`}
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-
-          {/* Baris Pagination */}
-          <Pagination
-            currentPage={activePage}
-            totalPages={totalPages}
-            totalItems={filteredBooks.length}
-            pageSize={pageSize}
-            onPageChange={setCurrentPage}
-            onPageSizeChange={setPageSize}
-          />
-        </div>
+                  <td className="px-3.5 xl:px-4 py-3.5 text-right whitespace-nowrap">
+                    <div className="flex items-center justify-end gap-1">
+                      <Link
+                        href={`/admin/books/${book.id}/edit`}
+                        aria-label={`Ubah buku ${book.title}`}
+                        title="Ubah Data Buku"
+                        className="w-8 h-8 xl:w-9 xl:h-9 inline-flex items-center justify-center rounded-xl border border-border bg-surface hover:bg-surface-secondary text-muted hover:text-foreground transition-colors"
+                      >
+                        <Edit3 className="w-3.5 h-3.5 xl:w-4 xl:h-4" aria-hidden="true" />
+                      </Link>
+                      <button
+                        type="button"
+                        onClick={() => setDeleteTarget({ id: book.id, title: book.title })}
+                        aria-label={`Hapus buku ${book.title}`}
+                        title="Hapus Buku"
+                        className="w-8 h-8 xl:w-9 xl:h-9 inline-flex items-center justify-center rounded-xl border border-transparent hover:border-rose-200 dark:hover:border-rose-900/50 hover:bg-rose-50 dark:hover:bg-rose-950/30 text-muted hover:text-rose-600 transition-colors cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5 xl:w-4 xl:h-4" aria-hidden="true" />
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </DataTableCard>
       ) : (
         <EmptyState
           icon={BookOpen}
-          title="Tidak Ada Buku Ditemukan"
+          title="Tidak ada buku ditemukan"
           description={
             search || selectedCat !== 'all'
-              ? 'Tidak ada koleksi buku yang cocok dengan filter atau kata kunci pencarian Anda.'
-              : 'Belum ada data koleksi buku yang terdaftar.'
+              ? 'Tidak ada koleksi yang cocok dengan filter atau kata kunci pencarian.'
+              : 'Belum ada koleksi buku yang terdaftar.'
           }
         />
       )}
+
       <ConfirmDialog
         isOpen={Boolean(deleteTarget)}
         title="Hapus Koleksi Buku"

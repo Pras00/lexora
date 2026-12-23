@@ -25,9 +25,9 @@ const statusConfig: Record<
   },
   rejected: {
     label: 'Ditolak',
-    bg: 'bg-red-50 dark:bg-red-950/40',
-    text: 'text-red-700 dark:text-red-300',
-    dot: 'bg-red-500',
+    bg: 'bg-rose-50 dark:bg-rose-950/40',
+    text: 'text-rose-700 dark:text-rose-300',
+    dot: 'bg-rose-500',
   },
   expired: {
     label: 'Kedaluwarsa',
@@ -69,9 +69,9 @@ const statusConfig: Record<
   },
   overdue: {
     label: 'Terlambat',
-    bg: 'bg-red-50 dark:bg-red-950/40',
-    text: 'text-red-700 dark:text-red-300',
-    dot: 'bg-red-500',
+    bg: 'bg-rose-50 dark:bg-rose-950/40',
+    text: 'text-rose-700 dark:text-rose-300',
+    dot: 'bg-rose-500',
   },
   damaged: {
     label: 'Rusak',
@@ -93,17 +93,17 @@ const statusConfig: Record<
   },
   lost: {
     label: 'Hilang',
-    bg: 'bg-red-50 dark:bg-red-950/40',
-    text: 'text-red-700 dark:text-red-300',
-    dot: 'bg-red-500',
+    bg: 'bg-rose-50 dark:bg-rose-950/40',
+    text: 'text-rose-700 dark:text-rose-300',
+    dot: 'bg-rose-500',
   },
 
   // Fine Statuses
   unpaid: {
     label: 'Belum Lunas',
-    bg: 'bg-red-50 dark:bg-red-950/40',
-    text: 'text-red-700 dark:text-red-300',
-    dot: 'bg-red-500',
+    bg: 'bg-rose-50 dark:bg-rose-950/40',
+    text: 'text-rose-700 dark:text-rose-300',
+    dot: 'bg-rose-500',
   },
   paid: {
     label: 'Lunas',
@@ -127,9 +127,9 @@ const statusConfig: Record<
   },
   blocked: {
     label: 'Diblokir',
-    bg: 'bg-red-50 dark:bg-red-950/40',
-    text: 'text-red-700 dark:text-red-300',
-    dot: 'bg-red-500',
+    bg: 'bg-rose-50 dark:bg-rose-950/40',
+    text: 'text-rose-700 dark:text-rose-300',
+    dot: 'bg-rose-500',
   },
 };
 

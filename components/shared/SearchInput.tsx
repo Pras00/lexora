@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useEffect, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { useId, useRef, useEffect, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { Search, X } from 'lucide-react';
 
 interface SearchInputProps {
@@ -18,6 +18,7 @@ export function SearchInput({
   className = '',
   enableShortcut = true,
 }: Readonly<SearchInputProps>) {
+  const inputId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -57,6 +58,8 @@ export function SearchInput({
         aria-hidden="true"
       />
       <input
+        id={inputId}
+        name={inputId}
         ref={inputRef}
         type="search"
         value={value}

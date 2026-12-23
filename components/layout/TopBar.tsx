@@ -36,15 +36,15 @@ export function TopBar({
           </button>
         )}
         {title && (
-          <h1 className="text-sm font-semibold text-foreground truncate">
+          <p className="text-sm font-semibold text-foreground truncate">
             {title}
-          </h1>
+          </p>
         )}
       </div>
 
       <div className="flex items-center gap-2">
         {isMember && <CartButton />}
-        <ThemeToggle />
+        <ThemeToggle className="w-11 h-11 md:w-9 md:h-9" />
         <div className="w-px h-5 bg-border mx-0.5" />
         {user && <UserMenu user={user} />}
       </div>

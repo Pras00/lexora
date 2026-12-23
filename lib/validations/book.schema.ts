@@ -42,7 +42,7 @@ export const bookSchema = z.object({
     .optional()
     .or(z.literal('')),
   price: z.coerce.number().min(0, 'Harga buku tidak boleh negatif').max(100_000_000),
-  totalStock: z.coerce.number().int().min(1, 'Total stok minimal 1').max(10_000),
+  totalStock: z.coerce.number().int().min(0, 'Total stok tidak boleh negatif').max(10_000),
   status: z.enum(['active', 'inactive']),
 });
 

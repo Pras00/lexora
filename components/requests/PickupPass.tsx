@@ -21,6 +21,11 @@ export function PickupPass({
 }: Readonly<PickupPassProps>) {
   const isExpired = new Date(pass.expires_at) < new Date();
   const isActive = pass.status === 'active' && !isExpired;
+  const badgeStatus = isActive
+    ? 'approved'
+    : pass.status === 'active' && isExpired
+      ? 'expired'
+      : pass.status;
 
   return (
     <div className="rounded-2xl border-2 border-primary/30 bg-surface p-6 shadow-xs overflow-hidden relative">
@@ -37,7 +42,7 @@ export function PickupPass({
             </h3>
           </div>
         </div>
-        <StatusBadge status={isActive ? 'approved' : pass.status} />
+        <StatusBadge status={badgeStatus} />
       </div>
 
       {/* QR Code & Kode Manual */}
@@ -69,7 +74,7 @@ export function PickupPass({
       <div className="p-3.5 rounded-xl bg-surface-secondary border border-border flex items-start gap-3 text-xs text-foreground leading-relaxed">
         <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
         <p>
-          Tunjukkan kode QR atau 6 karakter kode di atas kepada pustakawan di meja sirkulasi fisik perpustakaan sebelum batas waktu berakhir.
+          Tunjukkan kode QR atau kode pengambilan di atas kepada pustakawan di meja sirkulasi fisik perpustakaan sebelum batas waktu berakhir.
         </p>
       </div>
     </div>

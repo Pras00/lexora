@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { getCurrentUser } from '@/lib/auth';
+import { markOverdueLoans } from '@/lib/services/circulation';
 import { sql } from '@/lib/db/neon';
 import { PageHeader } from '@/components/shared/PageHeader';
 import { StatusBadge } from '@/components/shared/StatusBadge';
@@ -26,6 +27,7 @@ export default async function LoansPage() {
     const { user } = await getCurrentUser();
 
     if (user && process.env.DATABASE_URL) {
+      await markOverdueLoans();
       const data = await sql`
         SELECT l.*,
           (
@@ -46,7 +48,7 @@ export default async function LoansPage() {
             WHERE li.loan_id = l.id
           ) as items
         FROM loans l
-        WHERE l.user_id = ${user.id} AND l.status = 'active'
+        WHERE l.user_id = ${user.id} AND l.status IN ('active', 'overdue')
         ORDER BY l.created_at DESC
       `;
 

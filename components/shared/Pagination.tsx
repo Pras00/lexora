@@ -82,12 +82,13 @@ export function Pagination({
           <div className="flex items-center gap-1.5 pl-3 border-l border-border">
             <span>Baris:</span>
             <select
+              aria-label="Jumlah baris per halaman"
               value={pageSize}
               onChange={(e) => {
                 onPageSizeChange(Number(e.target.value));
                 onPageChange(1);
               }}
-              className="px-2 py-1 text-xs font-medium rounded-lg border border-border bg-surface text-foreground focus:outline-none focus:ring-1 focus:ring-primary cursor-pointer"
+              className="h-9 px-2.5 text-xs font-medium rounded-lg border border-border bg-surface text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30 cursor-pointer"
             >
               {pageSizeOptions.map((opt) => (
                 <option key={opt} value={opt}>
@@ -108,7 +109,7 @@ export function Pagination({
             onClick={() => onPageChange(currentPage - 1)}
             disabled={currentPage <= 1}
             aria-label="Halaman sebelumnya"
-            className="inline-flex items-center justify-center p-1.5 rounded-lg border border-border bg-surface text-foreground hover:bg-surface-secondary disabled:opacity-35 disabled:cursor-not-allowed transition-colors cursor-pointer"
+            className="inline-flex items-center justify-center w-9 h-9 rounded-lg border border-border bg-surface text-foreground hover:bg-surface-secondary disabled:opacity-35 disabled:cursor-not-allowed transition-colors cursor-pointer"
           >
             <ChevronLeft className="w-4 h-4" />
           </button>
@@ -134,7 +135,7 @@ export function Pagination({
                   type="button"
                   onClick={() => onPageChange(page)}
                   aria-current={isActive ? 'page' : undefined}
-                  className={`min-w-8 h-8 px-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer flex items-center justify-center ${
+                  className={`min-w-9 h-9 px-2.5 rounded-lg text-xs font-semibold tabular-nums transition-colors cursor-pointer flex items-center justify-center ${
                     isActive
                       ? 'bg-primary text-white shadow-2xs'
                       : 'border border-border bg-surface text-foreground hover:bg-surface-secondary'
@@ -152,7 +153,7 @@ export function Pagination({
             onClick={() => onPageChange(currentPage + 1)}
             disabled={currentPage >= totalPages}
             aria-label="Halaman selanjutnya"
-            className="inline-flex items-center justify-center p-1.5 rounded-lg border border-border bg-surface text-foreground hover:bg-surface-secondary disabled:opacity-35 disabled:cursor-not-allowed transition-colors cursor-pointer"
+            className="inline-flex items-center justify-center w-9 h-9 rounded-lg border border-border bg-surface text-foreground hover:bg-surface-secondary disabled:opacity-35 disabled:cursor-not-allowed transition-colors cursor-pointer"
           >
             <ChevronRight className="w-4 h-4" />
           </button>

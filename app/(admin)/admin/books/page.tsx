@@ -1,7 +1,8 @@
 import type { Metadata } from 'next';
+import { Suspense } from 'react';
 import { sql } from '@/lib/db/neon';
 import { AdminBooksClient } from './AdminBooksClient';
-import { BookWithCategory, Category } from '@/types';
+import type { BookWithCategory, Category } from '@/types';
 
 export const metadata: Metadata = {
   title: 'Katalog Buku — Admin Lexora',
@@ -30,5 +31,15 @@ export default async function AdminBooksPage() {
     console.warn('Error fetching admin books from NeonDB:', err);
   }
 
-  return <AdminBooksClient initialBooks={books} categories={categories} />;
+  return (
+    <Suspense
+      fallback={
+        <div className="py-12 text-center text-sm text-muted">
+          Memuat katalog buku...
+        </div>
+      }
+    >
+      <AdminBooksClient initialBooks={books} categories={categories} />
+    </Suspense>
+  );
 }

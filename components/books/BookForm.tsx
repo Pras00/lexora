@@ -3,9 +3,10 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { useForm } from 'react-hook-form';
+import Image from 'next/image';
+import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, BookOpen } from 'lucide-react';
 import { bookSchema, type BookInput } from '@/lib/validations/book.schema';
 import type { Category, Book } from '@/types';
 import { createBook, updateBook } from '@/app/actions/books';
@@ -34,6 +35,7 @@ export function BookForm({
   const {
     register,
     handleSubmit,
+    control,
     formState: { errors },
   } = useForm<BookInput>({
     resolver: zodResolver(bookSchema),
@@ -57,6 +59,15 @@ export function BookForm({
           status: 'active',
         },
   });
+
+  const watchedCoverUrl = useWatch({ control, name: 'coverUrl' }) || '';
+  const watchedTitle = useWatch({ control, name: 'title' }) || '';
+  const trimmedCover = watchedCoverUrl.trim();
+  const canPreviewCover =
+    trimmedCover.startsWith('/covers/') ||
+    trimmedCover.startsWith('/landing/') ||
+    trimmedCover.startsWith('https://images.unsplash.com/') ||
+    trimmedCover.startsWith('https://covers.openlibrary.org/');
 
   const onSubmit = async (values: BookInput) => {
     setIsLoading(true);
@@ -155,12 +166,13 @@ export function BookForm({
               id="book-isbn"
               type="text"
               aria-invalid={Boolean(errors.isbn)}
+              aria-describedby={errors.isbn ? 'book-isbn-error' : undefined}
               {...register('isbn')}
               placeholder="Contoh: 978-0134494166"
-              className="w-full h-11 px-3.5 text-base sm:text-sm rounded-xl border border-border bg-surface text-foreground lib-index-label focus:outline-none focus:ring-2 focus:ring-primary"
+              className="w-full h-11 px-3.5 text-base sm:text-sm rounded-xl border border-border bg-surface text-foreground tabular-nums focus:outline-none focus:ring-2 focus:ring-primary"
             />
             {errors.isbn && (
-              <p className="text-xs text-rose-600 dark:text-rose-400 mt-1">
+              <p id="book-isbn-error" role="alert" className="text-xs text-rose-600 dark:text-rose-400 mt-1">
                 {errors.isbn.message}
               </p>
             )}
@@ -261,14 +273,21 @@ export function BookForm({
               type="number"
               inputMode="numeric"
               aria-invalid={Boolean(errors.totalStock)}
+              aria-describedby={errors.totalStock ? 'book-stock-error' : isEditing && initialData ? 'book-stock-hint' : undefined}
               {...register('totalStock')}
               placeholder="5"
-              className="w-full h-11 px-3.5 text-base sm:text-sm rounded-xl border border-border bg-surface text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+              className="w-full h-11 px-3.5 text-base sm:text-sm rounded-xl border border-border bg-surface text-foreground tabular-nums focus:outline-none focus:ring-2 focus:ring-primary"
             />
-            {errors.totalStock && (
-              <p className="text-xs text-rose-600 dark:text-rose-400 mt-1">
+            {errors.totalStock ? (
+              <p id="book-stock-error" role="alert" className="text-xs text-rose-600 dark:text-rose-400 mt-1">
                 {errors.totalStock.message}
               </p>
+            ) : (
+              isEditing && initialData && (
+                <p id="book-stock-hint" className="text-xs text-muted mt-1 tabular-nums">
+                  Tersedia di rak saat ini: <strong className="text-foreground">{initialData.available_stock}</strong> dari {initialData.total_stock} eks.
+                </p>
+              )
             )}
           </div>
 
@@ -296,19 +315,44 @@ export function BookForm({
             >
               URL / Path Gambar Sampul (Cover)
             </label>
-            <input
-              id="book-cover-url"
-              type="text"
-              aria-invalid={Boolean(errors.coverUrl)}
-              {...register('coverUrl')}
-              placeholder="/covers/clean-code.jpg atau https://images.unsplash.com/..."
-              className="w-full h-11 px-3.5 text-base sm:text-sm rounded-xl border border-border bg-surface text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
-            />
-            {errors.coverUrl && (
-              <p className="text-xs text-rose-600 dark:text-rose-400 mt-1">
-                {errors.coverUrl.message}
-              </p>
-            )}
+            <div className="flex items-start gap-4">
+              <div className="relative w-14 h-20 rounded-lg overflow-hidden bg-surface-secondary border border-border shrink-0">
+                {canPreviewCover ? (
+                  <Image
+                    src={trimmedCover}
+                    alt={watchedTitle || 'Pratinjau sampul buku'}
+                    fill
+                    sizes="56px"
+                    className="object-cover"
+                    unoptimized
+                  />
+                ) : (
+                  <div className="flex items-center justify-center h-full text-muted">
+                    <BookOpen className="w-5 h-5 opacity-45" aria-hidden="true" />
+                  </div>
+                )}
+              </div>
+              <div className="flex-1 min-w-0 space-y-1.5">
+                <input
+                  id="book-cover-url"
+                  type="text"
+                  aria-invalid={Boolean(errors.coverUrl)}
+                  aria-describedby={errors.coverUrl ? 'book-cover-error' : 'book-cover-hint'}
+                  {...register('coverUrl')}
+                  placeholder="/covers/clean-code.jpg atau https://images.unsplash.com/..."
+                  className="w-full h-11 px-3.5 text-base sm:text-sm rounded-xl border border-border bg-surface text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+                />
+                {errors.coverUrl ? (
+                  <p id="book-cover-error" role="alert" className="text-xs text-rose-600 dark:text-rose-400">
+                    {errors.coverUrl.message}
+                  </p>
+                ) : (
+                  <p id="book-cover-hint" className="text-xs text-muted">
+                    Gunakan path lokal <code>/covers/...</code> atau HTTPS dari Unsplash / OpenLibrary.
+                  </p>
+                )}
+              </div>
+            </div>
           </div>
 
           <div className="sm:col-span-2">

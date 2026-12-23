@@ -5,6 +5,7 @@ import { PageHeader } from '@/components/shared/PageHeader';
 import { StatusBadge } from '@/components/shared/StatusBadge';
 import { EmptyState } from '@/components/shared/EmptyState';
 import { formatCurrency, formatDate } from '@/lib/utils';
+import { FINE_TYPE_LABELS } from '@/lib/constants/circulation';
 import { CircleAlert, ShieldCheck } from 'lucide-react';
 import type { FineWithDetails } from '@/types';
 
@@ -49,13 +50,6 @@ export default async function FinesPage() {
 
   const unpaidFines = fines.filter((f) => f.status === 'unpaid');
   const paidFines = fines.filter((f) => f.status === 'paid');
-
-  const fineTypeLabels: Record<string, string> = {
-    overdue: 'Keterlambatan Pengembalian (Rp 1.000/hari)',
-    damage_minor: 'Kerusakan Ringan (0.5x Nilai Buku)',
-    damage_major: 'Kerusakan Berat (1.5x Nilai Buku)',
-    lost: 'Buku Hilang (2.0x Nilai Buku)',
-  };
 
   return (
     <div className="space-y-6">
@@ -116,7 +110,7 @@ export default async function FinesPage() {
                         {fine.loan_item?.book?.title || 'Buku Perpustakaan'}
                       </td>
                       <td className="px-5 py-4 text-foreground">
-                        {fineTypeLabels[fine.type] || fine.type}
+                        {FINE_TYPE_LABELS[fine.type] || fine.type}
                       </td>
                       <td className="px-5 py-4">
                         {fine.days_overdue ? `${fine.days_overdue} hari` : '-'}
@@ -159,7 +153,7 @@ export default async function FinesPage() {
                         {fine.loan_item?.book?.title || 'Buku Perpustakaan'}
                       </td>
                       <td className="px-5 py-4 text-foreground">
-                        {fineTypeLabels[fine.type] || fine.type}
+                        {FINE_TYPE_LABELS[fine.type] || fine.type}
                       </td>
                       <td className="px-5 py-4 font-mono">
                         {formatCurrency(fine.amount)}

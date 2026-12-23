@@ -6,6 +6,7 @@ import { User, KeyRound } from 'lucide-react';
 import { PageHeader } from '@/components/shared/PageHeader';
 import { StatusBadge } from '@/components/shared/StatusBadge';
 import { AlertBanner } from '@/components/shared/AlertBanner';
+import { UserAvatar } from '@/components/shared/UserAvatar';
 import { updateProfile, updatePassword } from '@/app/actions/profile';
 import { CIRCULATION_RULES } from '@/lib/constants/circulation';
 import type { Profile } from '@/types';
@@ -109,30 +110,36 @@ export function ProfileClient({
     }
   };
 
+  const isAdmin = initialProfile?.role === 'admin';
+
   return (
     <div className="space-y-6 max-w-4xl">
       <PageHeader
-        title="Pengaturan Profil Akun"
-        description="Kelola informasi identitas kartu perpustakaan dan keamanan akun Anda."
+        title={isAdmin ? 'Profil Pustakawan' : 'Pengaturan Profil Akun'}
+        description={
+          isAdmin
+            ? 'Kelola informasi akun pustakawan dan keamanan kata sandi Anda.'
+            : 'Kelola informasi identitas kartu perpustakaan dan keamanan akun Anda.'
+        }
       />
 
       {message && <AlertBanner type={message.type} message={message.text} />}
 
-      {/* Kartu Anggota Info Box */}
-      <div className="p-6 rounded-2xl border border-border bg-surface-secondary/50">
+      {/* Kartu Identitas */}
+      <div className="p-6 rounded-2xl border border-border bg-surface shadow-xs">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-center gap-3.5">
-            <div className="w-12 h-12 rounded-2xl bg-primary text-white flex items-center justify-center font-bold text-lg shadow-xs">
-              {fullName.charAt(0).toUpperCase() || 'L'}
-            </div>
+            <UserAvatar name={fullName || 'L'} size="lg" />
             <div>
               <h3 className="font-bold text-base text-foreground">
-                {fullName || 'Anggota'}
+                {fullName || (isAdmin ? 'Pustakawan' : 'Anggota')}
               </h3>
               <p className="text-xs text-muted">{userEmail}</p>
-              <p className="lib-index-label text-xs text-primary font-semibold mt-1">
-                No. Anggota: {initialProfile?.member_number || '-'}
-              </p>
+              {!isAdmin && (
+                <p className="text-xs text-primary dark:text-accent font-semibold mt-1 tabular-nums">
+                  No. Anggota: {initialProfile?.member_number || '-'}
+                </p>
+              )}
             </div>
           </div>
 
@@ -141,13 +148,15 @@ export function ProfileClient({
               <p className="text-xs text-muted font-medium mb-0.5">Status Akun</p>
               <StatusBadge status={initialProfile?.status || 'active'} />
             </div>
-            <div className="pl-3 border-l border-border">
-              <p className="text-xs text-muted font-medium">No-Show</p>
-              <p className="text-xs font-bold text-foreground mt-0.5 tabular-nums">
-                {initialProfile?.no_show_count || 0} /{' '}
-                {CIRCULATION_RULES.MAX_NO_SHOW_BEFORE_SUSPEND} kali
-              </p>
-            </div>
+            {!isAdmin && (
+              <div className="pl-3 border-l border-border">
+                <p className="text-xs text-muted font-medium">No-Show</p>
+                <p className="text-xs font-bold text-foreground mt-0.5 tabular-nums">
+                  {initialProfile?.no_show_count || 0} /{' '}
+                  {CIRCULATION_RULES.MAX_NO_SHOW_BEFORE_SUSPEND} kali
+                </p>
+              </div>
+            )}
           </div>
         </div>
       </div>

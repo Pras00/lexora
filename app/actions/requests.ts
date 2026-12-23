@@ -29,11 +29,27 @@ async function ensureMemberCanBorrow(
   userId: string,
   profile: { status: string; suspended_until: string | null }
 ): Promise<string | null> {
-  const unpaidFines = await queryRows<{ id: string }>`
-    SELECT id FROM public.fines WHERE user_id = ${userId} AND status = 'unpaid' LIMIT 1
-  `;
+  const [unpaidFines, overdueItems] = await Promise.all([
+    queryRows<{ id: string }>`
+      SELECT id FROM public.fines WHERE user_id = ${userId} AND status = 'unpaid' LIMIT 1
+    `,
+    queryRows<{ id: string }>`
+      SELECT li.id
+      FROM public.loan_items li
+      JOIN public.loans l ON l.id = li.loan_id
+      WHERE l.user_id = ${userId}
+        AND li.status IN ('borrowed', 'overdue')
+        AND li.due_date < now()
+      LIMIT 1
+    `,
+  ]);
+
   if (unpaidFines.length > 0) {
     return 'Anda memiliki denda yang belum diselesaikan. Harap lunasi denda sebelum mengajukan peminjaman baru.';
+  }
+
+  if (overdueItems.length > 0) {
+    return 'Anda memiliki buku pinjaman yang sudah melewati jatuh tempo. Harap kembalikan ke loket terlebih dahulu.';
   }
 
   if (profile.status !== 'suspended') {
@@ -160,34 +176,51 @@ export async function createLoanRequest(bookIds: string[]) {
       };
     }
 
-    // 6. Simpan pengajuan + seluruh item secara batch
+    // 6. Simpan pengajuan + seluruh item secara batch (dengan kompensasi rollback bila insert gagal)
     const expiresAt = calculatePickupDeadline(
       new Date(),
       CIRCULATION_RULES.VERIFICATION_WORKING_DAYS
     );
 
-    const reqRows = await queryRows<{ id: string; request_number: string }>`
-      INSERT INTO public.loan_requests (
-        user_id,
-        status,
-        expires_at
-      ) VALUES (
-        ${user.id},
-        'pending',
-        ${expiresAt.toISOString()}
-      )
-      RETURNING id, request_number
-    `;
+    const reservedIds = reservedBooks.map((b) => b.id);
+    let createdRequestId: string | null = null;
 
-    const request = reqRows[0];
+    try {
+      const reqRows = await queryRows<{ id: string; request_number: string }>`
+        INSERT INTO public.loan_requests (
+          user_id,
+          status,
+          expires_at
+        ) VALUES (
+          ${user.id},
+          'pending',
+          ${expiresAt.toISOString()}
+        )
+        RETURNING id, request_number
+      `;
 
-    await sql`
-      INSERT INTO public.loan_request_items (request_id, book_id, status)
-      SELECT ${request.id}, unnest(${validBookIds}::uuid[]), 'pending'::request_item_status
-    `;
+      const request = reqRows[0];
+      createdRequestId = request.id;
 
-    revalidateRequestPaths();
-    return { success: true, requestId: request.id };
+      await sql`
+        INSERT INTO public.loan_request_items (request_id, book_id, status)
+        SELECT ${request.id}, unnest(${validBookIds}::uuid[]), 'pending'::request_item_status
+      `;
+
+      revalidateRequestPaths();
+      return { success: true, requestId: request.id };
+    } catch (insertErr) {
+      if (createdRequestId) {
+        await sql`DELETE FROM public.loan_requests WHERE id = ${createdRequestId}`.catch(() => {});
+      }
+      await sql`
+        UPDATE public.books
+        SET available_stock = LEAST(total_stock, available_stock + 1),
+            updated_at = NOW()
+        WHERE id = ANY(${reservedIds}::uuid[])
+      `.catch(() => {});
+      throw insertErr;
+    }
   } catch (err: unknown) {
     return {
       success: false,
@@ -284,22 +317,43 @@ export async function reviewLoanRequest(
       return { success: true };
     }
 
-    // Skenario B: Minimal 1 buku disetujui -> gunakan atomic stored function
+    // Skenario B: Minimal 1 buku disetujui -> atomic stored function dengan retry collision pickup_code
     const pickupDeadline = calculatePickupDeadline(
       new Date(),
       CIRCULATION_RULES.PICKUP_WORKING_DAYS
     );
-    const pickupCode = generatePickupCode();
 
-    await sql`
-      SELECT public.approve_loan_request(
-        ${idCheck.data}::uuid,
-        ${auth.user.id}::uuid,
-        ${approvedBookIds}::uuid[],
-        ${pickupDeadline.toISOString()}::timestamptz,
-        ${pickupCode}::text
-      )
-    `;
+    let approved = false;
+    let lastErr: unknown = null;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const pickupCode = generatePickupCode();
+      try {
+        await sql`
+          SELECT public.approve_loan_request(
+            ${idCheck.data}::uuid,
+            ${auth.user.id}::uuid,
+            ${approvedBookIds}::uuid[],
+            ${pickupDeadline.toISOString()}::timestamptz,
+            ${pickupCode}::text
+          )
+        `;
+        approved = true;
+        break;
+      } catch (err: unknown) {
+        lastErr = err;
+        const pgCode =
+          err && typeof err === 'object' && 'code' in err
+            ? (err as { code?: unknown }).code
+            : undefined;
+        if (pgCode !== '23505' || attempt === 2) {
+          throw err;
+        }
+      }
+    }
+
+    if (!approved && lastErr) {
+      throw lastErr;
+    }
 
     const rejectedEntries = filteredEntries.filter(([, d]) => !d.approved);
     if (rejectedEntries.length > 0) {
@@ -408,12 +462,21 @@ export async function cancelLoanRequest(requestId: string) {
           AND status = 'pending'
       `;
     } else {
-      await sql`
-        UPDATE public.pickup_passes
-        SET status = 'cancelled'
-        WHERE request_id = ${idCheck.data}
-          AND status = 'active'
-      `;
+      await Promise.all([
+        sql`
+          UPDATE public.pickup_passes
+          SET status = 'cancelled'
+          WHERE request_id = ${idCheck.data}
+            AND status = 'active'
+        `,
+        sql`
+          UPDATE public.loan_request_items
+          SET status = 'rejected',
+              rejection_reason = 'Dibatalkan sebelum pengambilan.'
+          WHERE request_id = ${idCheck.data}
+            AND status = 'approved'
+        `,
+      ]);
     }
 
     revalidateRequestPaths(idCheck.data);

@@ -39,20 +39,20 @@ export function AdminSidebar() {
                     key={item.name}
                     href={item.href}
                     className={cn(
-                      'relative flex items-center gap-3 px-3.5 py-2 text-xs font-medium rounded-xl border border-transparent transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 group',
+                      'relative flex items-center gap-3 px-3.5 py-2.5 text-[13px] font-medium rounded-xl border border-transparent transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 group',
                       isActive
-                        ? 'bg-primary/10 text-primary font-semibold'
+                        ? 'bg-accent-subtle text-primary dark:text-accent font-semibold'
                         : 'text-muted hover:text-foreground hover:bg-surface-secondary/70'
                     )}
                   >
                     {isActive && (
-                      <span className="absolute left-0 top-1.5 bottom-1.5 w-1 bg-primary rounded-r" />
+                      <span className="absolute left-0 top-2 bottom-2 w-1 bg-primary dark:bg-accent rounded-r" />
                     )}
                     <Icon
                       className={cn(
                         'w-4 h-4 shrink-0 transition-colors',
                         isActive
-                          ? 'text-primary'
+                          ? 'text-primary dark:text-accent'
                           : 'text-muted group-hover:text-foreground'
                       )}
                     />
@@ -66,18 +66,13 @@ export function AdminSidebar() {
       </nav>
 
       <div className="p-3 border-t border-border shrink-0">
-        <div className="p-3 rounded-xl bg-surface-secondary/60 border border-border flex items-center justify-between gap-2 shadow-2xs">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" aria-hidden="true" />
-            <div className="min-w-0 leading-tight">
-              <span className="text-xs font-bold text-foreground block truncate">
-                Loket Sirkulasi
-              </span>
-              <span className="text-xs text-muted block truncate mt-0.5">
-                {CIRCULATION_RULES.OPERATING_HOURS_LABEL}
-              </span>
-            </div>
-          </div>
+        <div className="px-3.5 py-2.5 rounded-xl bg-surface-secondary/60 border border-border">
+          <span className="text-xs font-semibold text-foreground block truncate">
+            Jam Layanan Loket
+          </span>
+          <span className="text-xs text-muted block truncate mt-0.5">
+            {CIRCULATION_RULES.OPERATING_HOURS_LABEL}
+          </span>
         </div>
       </div>
     </aside>

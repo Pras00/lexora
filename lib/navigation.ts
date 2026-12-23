@@ -60,6 +60,12 @@ export const ADMIN_NAV_GROUPS: readonly NavGroup[] = [
       { name: 'Laporan', href: '/admin/reports', icon: BarChart3 },
     ],
   },
+  {
+    label: 'Akun',
+    items: [
+      { name: 'Profil Pustakawan', href: '/admin/profile', icon: User },
+    ],
+  },
 ];
 
 export const ADMIN_NAVIGATION: readonly NavItem[] = ADMIN_NAV_GROUPS.flatMap(

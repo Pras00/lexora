@@ -96,6 +96,20 @@ export function RequestDetailClient({
         </div>
       )}
 
+      {request.status === 'not_picked_up' && (
+        <div className="p-4 rounded-2xl border border-rose-200 dark:border-rose-900/60 bg-rose-50/50 dark:bg-rose-950/20 flex items-start gap-3 text-xs text-rose-800 dark:text-rose-200 shadow-2xs">
+          <Clock className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
+          <div className="space-y-0.5">
+            <strong className="font-semibold block text-rose-900 dark:text-rose-100">
+              Buku Tidak Diambil Melewati Batas Waktu
+            </strong>
+            <p className="leading-relaxed text-rose-800/90 dark:text-rose-300/90">
+              Batas pengambilan fisik (2 hari kerja) telah berakhir sehingga stok buku dikembalikan ke rak dan tercatat sebagai pelanggaran no-show.
+            </p>
+          </div>
+        </div>
+      )}
+
       {/* Ringkasan Status Request */}
       <div className="p-6 rounded-2xl border border-border bg-surface space-y-4">
         <div className="flex items-center justify-between pb-4 border-b border-border">

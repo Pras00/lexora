@@ -22,40 +22,31 @@ async function refundBooksByQuantity(
 }
 
 async function applyNoShowPenalties(userCounts: Map<string, number>): Promise<void> {
+  const suspendUntil = new Date(
+    Date.now() + CIRCULATION_RULES.SUSPENSION_DAYS * 24 * 60 * 60 * 1000
+  ).toISOString();
+
   await Promise.all(
-    Array.from(userCounts.entries()).map(async ([userId, increment]) => {
-      const profileRows = await queryRows<{ no_show_count: number }>`
-        SELECT no_show_count
-        FROM public.profiles
-        WHERE id = ${userId}
-        LIMIT 1
-      `;
-
-      const currentCount = profileRows[0]?.no_show_count ?? 0;
-      const newCount = currentCount + increment;
-
-      if (newCount >= CIRCULATION_RULES.MAX_NO_SHOW_BEFORE_SUSPEND) {
-        const suspendUntil = new Date();
-        suspendUntil.setDate(suspendUntil.getDate() + CIRCULATION_RULES.SUSPENSION_DAYS);
-        await sql`
-          UPDATE public.profiles
-          SET no_show_count = ${newCount},
-              status = 'suspended',
-              suspended_until = ${suspendUntil.toISOString()},
-              updated_at = NOW()
-          WHERE id = ${userId}
-            AND role != 'admin'
-            AND status != 'blocked'
-        `;
-      } else {
-        await sql`
-          UPDATE public.profiles
-          SET no_show_count = ${newCount},
-              updated_at = NOW()
-          WHERE id = ${userId}
-        `;
-      }
-    })
+    Array.from(userCounts.entries()).map(([userId, increment]) => sql`
+      UPDATE public.profiles
+      SET no_show_count = no_show_count + ${increment},
+          status = CASE
+            WHEN role != 'admin'
+              AND status != 'blocked'
+              AND (no_show_count + ${increment}) >= ${CIRCULATION_RULES.MAX_NO_SHOW_BEFORE_SUSPEND}
+            THEN 'suspended'::user_status
+            ELSE status
+          END,
+          suspended_until = CASE
+            WHEN role != 'admin'
+              AND status != 'blocked'
+              AND (no_show_count + ${increment}) >= ${CIRCULATION_RULES.MAX_NO_SHOW_BEFORE_SUSPEND}
+            THEN ${suspendUntil}::timestamptz
+            ELSE suspended_until
+          END,
+          updated_at = NOW()
+      WHERE id = ${userId}
+    `)
   );
 }
 

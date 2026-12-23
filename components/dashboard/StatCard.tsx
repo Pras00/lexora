@@ -1,76 +1,84 @@
-import { LucideIcon } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
+import { cn } from '@/lib/utils';
 
 interface StatCardProps {
-  title: string;
-  value: string | number;
-  description?: string;
-  icon: LucideIcon;
-  variant?: 'primary' | 'amber' | 'emerald' | 'rose' | 'default';
+  readonly title: string;
+  readonly value: string | number;
+  readonly unit?: string;
+  readonly description?: string;
+  readonly icon: LucideIcon;
+  readonly variant?: 'primary' | 'amber' | 'emerald' | 'rose' | 'default';
+  readonly highlight?: boolean;
 }
 
 const variantStyles = {
   primary: {
-    icon: 'bg-indigo-50 text-indigo-600 border-indigo-100 dark:bg-indigo-950/60 dark:text-indigo-400 dark:border-indigo-900/50',
-    cardHover: 'hover:border-indigo-300 dark:hover:border-indigo-800',
-    accentBar: 'bg-indigo-500',
+    icon: 'bg-accent-subtle text-primary dark:text-accent',
+    border: 'border-primary/35 dark:border-accent/40',
   },
   amber: {
-    icon: 'bg-amber-50 text-amber-600 border-amber-100 dark:bg-amber-950/60 dark:text-amber-400 dark:border-amber-900/50',
-    cardHover: 'hover:border-amber-300 dark:hover:border-amber-800',
-    accentBar: 'bg-amber-500',
+    icon: 'bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300',
+    border: 'border-amber-300/80 dark:border-amber-800/70',
   },
   emerald: {
-    icon: 'bg-emerald-50 text-emerald-600 border-emerald-100 dark:bg-emerald-950/60 dark:text-emerald-400 dark:border-emerald-900/50',
-    cardHover: 'hover:border-emerald-300 dark:hover:border-emerald-800',
-    accentBar: 'bg-emerald-500',
+    icon: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300',
+    border: 'border-emerald-300/80 dark:border-emerald-800/70',
   },
   rose: {
-    icon: 'bg-rose-50 text-rose-600 border-rose-100 dark:bg-rose-950/60 dark:text-rose-400 dark:border-rose-900/50',
-    cardHover: 'hover:border-rose-300 dark:hover:border-rose-800',
-    accentBar: 'bg-rose-500',
+    icon: 'bg-rose-50 text-rose-700 dark:bg-rose-950/50 dark:text-rose-300',
+    border: 'border-rose-300/80 dark:border-rose-800/70',
   },
   default: {
-    icon: 'bg-surface-secondary text-muted border-border',
-    cardHover: 'hover:border-border-strong',
-    accentBar: 'bg-slate-400',
+    icon: 'bg-surface-secondary text-muted',
+    border: 'border-border',
   },
 };
 
 export function StatCard({
   title,
   value,
+  unit,
   description,
   icon: Icon,
-  variant = 'primary',
+  variant = 'default',
+  highlight = false,
 }: Readonly<StatCardProps>) {
   const current = variantStyles[variant];
 
   return (
     <div
-      className={`group relative p-5 bg-surface border border-border rounded-2xl shadow-xs transition-all duration-200 hover:shadow-md ${current.cardHover} hover:-translate-y-0.5 overflow-hidden`}
+      className={cn(
+        'flex flex-col justify-between p-5 bg-surface border rounded-2xl shadow-xs transition-colors',
+        highlight ? current.border : 'border-border'
+      )}
     >
-      {/* Top subtle highlight line */}
-      <div
-        className={`absolute top-0 left-0 right-0 h-1 opacity-0 group-hover:opacity-100 transition-opacity ${current.accentBar}`}
-      />
-
-      <div className="flex items-center justify-between mb-3">
-        <p className="text-[11px] font-bold uppercase tracking-wider text-muted">
+      <div className="flex items-start justify-between gap-3">
+        <p className="text-xs font-medium text-muted leading-snug pt-0.5">
           {title}
         </p>
         <div
-          className={`p-2 rounded-xl border transition-transform duration-200 group-hover:scale-105 ${current.icon}`}
+          className={cn(
+            'w-9 h-9 rounded-xl flex items-center justify-center shrink-0',
+            current.icon
+          )}
         >
-          <Icon className="w-4 h-4" />
+          <Icon className="w-4 h-4" aria-hidden="true" />
         </div>
       </div>
 
-      <div className="font-extrabold text-3xl tracking-tight text-foreground font-sans">
-        {value}
+      <div className="mt-3 flex items-baseline gap-1.5 min-w-0">
+        <span className="text-2xl sm:text-[28px] font-bold tracking-tight text-foreground tabular-nums leading-none">
+          {value}
+        </span>
+        {unit && (
+          <span className="text-sm font-medium text-muted truncate">
+            {unit}
+          </span>
+        )}
       </div>
 
       {description && (
-        <p className="text-xs font-medium text-muted mt-2 leading-relaxed">
+        <p className="text-xs text-muted mt-2 leading-relaxed">
           {description}
         </p>
       )}

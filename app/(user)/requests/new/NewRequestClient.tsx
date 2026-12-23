@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import Image from 'next/image';
 import Link from 'next/link';
@@ -116,12 +116,18 @@ export function NewRequestClient({
   const [lastSyncedAt, setLastSyncedAt] = useState<Date | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  // Sinkronisasi live ketersediaan stok fisik di rak saat membuka halaman
+  const itemsRef = useRef(items);
+  useEffect(() => {
+    itemsRef.current = items;
+  }, [items]);
+
+  // Sinkronisasi live ketersediaan stok fisik di rak (stabil tanpa infinite loop)
   const syncCartStock = useCallback(async () => {
-    if (items.length === 0) return;
+    const currentItems = itemsRef.current;
+    if (currentItems.length === 0) return;
     setIsSyncing(true);
     try {
-      const bookIds = items.map((item) => item.book.id);
+      const bookIds = currentItems.map((item) => item.book.id);
       const res = await getLatestBooksStock(bookIds);
       if (res.success && res.books) {
         syncBooks(res.books);
@@ -132,15 +138,17 @@ export function NewRequestClient({
     } finally {
       setIsSyncing(false);
     }
-  }, [items, syncBooks]);
+  }, [syncBooks]);
+
+  const itemIdsKey = items.map((i) => i.book.id).join(',');
 
   useEffect(() => {
-    if (!mounted || items.length === 0) return;
+    if (!mounted || !itemIdsKey) return;
     const timer = setTimeout(() => {
       void syncCartStock();
     }, 0);
     return () => clearTimeout(timer);
-  }, [mounted, syncCartStock, items.length]);
+  }, [mounted, itemIdsKey, syncCartStock]);
 
   if (!mounted) {
     return (
@@ -161,7 +169,7 @@ export function NewRequestClient({
         <EmptyState
           icon={BookOpen}
           title="Keranjang Anda Masih Kosong"
-          description="Jelajahi ribuan koleksi buku fisik kami dan tambahkan buku favorit Anda ke dalam keranjang."
+          description="Jelajahi koleksi buku fisik kami dan tambahkan buku favorit Anda ke dalam keranjang."
           action={
             <Link
               href="/catalog"
@@ -245,7 +253,7 @@ export function NewRequestClient({
         <div className="p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900/50 flex items-start gap-3 text-xs md:text-sm text-amber-800 dark:text-amber-300">
           <AlertCircle className="w-5 h-5 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
           <div className="space-y-1">
-            <p className="font-bold">Kuota Peminjaman Anda Sedang Penuh (5 / 5 Buku)</p>
+            <p className="font-bold">Kuota Peminjaman Anda Sedang Penuh ({maxQuota} / {maxQuota} Buku)</p>
             <p className="text-xs">
               Anda saat ini memiliki <strong>{existingHeldBooks} buku</strong> yang sedang aktif dipinjam atau menunggu di loket sirkulasi. Selesaikan pengembalian buku fisik Anda terlebih dahulu sebelum dapat mengajukan buku baru.
             </p>

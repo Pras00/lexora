@@ -22,6 +22,7 @@ import { StatusBadge } from '@/components/shared/StatusBadge';
 import { PickupPass } from '@/components/requests/PickupPass';
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
 import { EmptyState } from '@/components/shared/EmptyState';
+import { CIRCULATION_RULES } from '@/lib/constants/circulation';
 import { formatDate, formatDateTime } from '@/lib/utils';
 import { cancelLoanRequest } from '@/app/actions/requests';
 
@@ -88,20 +89,24 @@ export function RequestsClient({
   const historyRequests = useMemo(
     () =>
       initialRequests.filter((r) =>
-        ['completed', 'rejected', 'cancelled', 'expired'].includes(r.status)
+        ['completed', 'rejected', 'cancelled', 'expired', 'not_picked_up'].includes(r.status)
       ),
     [initialRequests]
   );
 
   const activeHeldBooks = useMemo(() => {
     const fromRequests = [...pendingRequests, ...approvedRequests].reduce(
-      (acc, r) => acc + (r.items?.length || 0),
+      (acc, r) =>
+        acc +
+        (r.items?.filter(
+          (i) => i.status === 'pending' || i.status === 'approved'
+        ).length || 0),
       0
     );
     return fromRequests + activeLoansCount;
   }, [pendingRequests, approvedRequests, activeLoansCount]);
 
-  const maxQuota = 5;
+  const maxQuota = CIRCULATION_RULES.MAX_ACTIVE_BOOKS;
   const remainingQuota = Math.max(0, maxQuota - activeHeldBooks);
 
   // Filter daftar pengajuan berdasarkan tab terpilih
@@ -545,7 +550,7 @@ export function RequestsClient({
               {remainingQuota > 0 ? (
                 <>Anda masih memiliki sisa kuota untuk meminjam <strong>{remainingQuota} buku fisik</strong> lagi.</>
               ) : (
-                <>Kuota maksimal (5 buku) telah tercapai. Harap selesaikan peminjaman aktif untuk menambah buku baru.</>
+                <>Kuota maksimal ({maxQuota} buku) telah tercapai. Harap selesaikan peminjaman aktif untuk menambah buku baru.</>
               )}
             </p>
 
@@ -580,7 +585,7 @@ export function RequestsClient({
                     Verifikasi Fisik di Rak
                   </strong>
                   <p className="text-xs text-muted mt-0.5 leading-relaxed">
-                    Pustakawan memeriksa ketersediaan dan kondisi buku fisik dalam 1x24 jam kerja.
+                    Pustakawan memeriksa ketersediaan dan kondisi buku fisik dalam {CIRCULATION_RULES.VERIFICATION_WORKING_DAYS} hari kerja.
                   </p>
                 </div>
               </div>

@@ -3,11 +3,16 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { ArrowLeft } from 'lucide-react';
+import Image from 'next/image';
+import { ArrowLeft, BookOpen } from 'lucide-react';
 import { PageHeader } from '@/components/shared/PageHeader';
 import { StatusBadge } from '@/components/shared/StatusBadge';
 import { AlertBanner } from '@/components/shared/AlertBanner';
 import { formatDate, formatCurrency } from '@/lib/utils';
+import {
+  DAMAGE_LEVEL_LABELS,
+  DAMAGE_MULTIPLIERS,
+} from '@/lib/constants/circulation';
 import {
   calculateOverdueFine,
   calculateDamageReplacementCost,
@@ -107,15 +112,34 @@ export function AdminLoanReturnClient({
               key={item.id}
               className="p-6 rounded-2xl border border-border bg-surface shadow-xs space-y-4"
             >
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-3 border-b border-border gap-2">
-                <div>
-                  <h4 className="font-semibold text-base text-foreground">
-                    {item.book?.title}
-                  </h4>
-                  <p className="text-xs text-muted">
-                    {item.book?.author} • Nilai buku:{' '}
-                    {formatCurrency(item.book?.price)}
-                  </p>
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-3 border-b border-border gap-3">
+                <div className="flex items-center gap-3.5 min-w-0">
+                  <div className="relative w-11 h-16 rounded-lg overflow-hidden bg-surface-secondary border border-border shrink-0">
+                    {item.book?.cover_url ? (
+                      <Image
+                        src={item.book.cover_url}
+                        alt={item.book.title}
+                        fill
+                        sizes="44px"
+                        className="object-cover"
+                      />
+                    ) : (
+                      <div className="flex items-center justify-center h-full text-muted">
+                        <BookOpen className="w-4 h-4 opacity-50" aria-hidden="true" />
+                      </div>
+                    )}
+                  </div>
+                  <div className="min-w-0">
+                    <h4 className="font-semibold text-base text-foreground truncate">
+                      {item.book?.title}
+                    </h4>
+                    <p className="text-xs text-muted mt-0.5">
+                      {item.book?.author} · Nilai buku:{' '}
+                      <span className="tabular-nums font-medium text-foreground">
+                        {formatCurrency(item.book?.price)}
+                      </span>
+                    </p>
+                  </div>
                 </div>
                 <StatusBadge status={item.status} />
               </div>
@@ -138,39 +162,41 @@ export function AdminLoanReturnClient({
                           [item.id]: e.target.value as DamageLevel,
                         }))
                       }
-                      className="w-full h-11 px-3 text-base sm:text-xs rounded-xl border border-border bg-surface text-foreground focus:outline-none focus:ring-2 focus:ring-primary font-medium"
+                      className="w-full h-11 px-3 text-base sm:text-xs rounded-xl border border-border bg-surface text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30 font-medium"
                     >
-                      <option value="none">Kondisi Baik / Utuh</option>
+                      <option value="none">{DAMAGE_LEVEL_LABELS.none}</option>
                       <option value="minor">
-                        Rusak Ringan (Ganti Rugi 0.5x)
+                        {DAMAGE_LEVEL_LABELS.minor} (Ganti Rugi {DAMAGE_MULTIPLIERS.minor}x)
                       </option>
                       <option value="major">
-                        Rusak Berat (Ganti Rugi 1.5x)
+                        {DAMAGE_LEVEL_LABELS.major} (Ganti Rugi {DAMAGE_MULTIPLIERS.major}x)
                       </option>
-                      <option value="lost">Buku Hilang (Ganti Rugi 2.0x)</option>
+                      <option value="lost">
+                        {DAMAGE_LEVEL_LABELS.lost} (Ganti Rugi {DAMAGE_MULTIPLIERS.lost}x)
+                      </option>
                     </select>
                   </div>
 
                   <div className="text-xs text-muted space-y-1">
                     <p>
                       Jatuh tempo:{' '}
-                      <strong className="text-foreground">
+                      <strong className="text-foreground tabular-nums">
                         {formatDate(item.due_date)}
                       </strong>
                     </p>
                     {daysOverdue > 0 ? (
-                      <p className="text-rose-600 dark:text-rose-400 font-semibold">
+                      <p className="text-rose-700 dark:text-rose-300 font-semibold tabular-nums">
                         Terlambat {daysOverdue} hari (Denda:{' '}
                         {formatCurrency(fineAmount)})
                       </p>
                     ) : (
-                      <p className="text-emerald-600 dark:text-emerald-400 font-medium">
+                      <p className="text-emerald-700 dark:text-emerald-300 font-medium">
                         Tepat waktu (Tanpa denda telat)
                       </p>
                     )}
                     {replacementCost > 0 && (
-                      <p className="text-rose-600 dark:text-rose-400 font-semibold">
-                        Biaya Kerusakan: {formatCurrency(replacementCost)}
+                      <p className="text-rose-700 dark:text-rose-300 font-semibold tabular-nums">
+                        Biaya kerusakan: {formatCurrency(replacementCost)}
                       </p>
                     )}
                   </div>
@@ -191,7 +217,10 @@ export function AdminLoanReturnClient({
               ) : (
                 <div className="text-xs text-muted">
                   Buku ini telah dikembalikan pada{' '}
-                  {formatDate(item.returned_at)} (Kondisi: {item.damage_level}).
+                  <span className="font-medium text-foreground">
+                    {formatDate(item.returned_at)}
+                  </span>{' '}
+                  (Kondisi: {DAMAGE_LEVEL_LABELS[item.damage_level] ?? item.damage_level}).
                 </div>
               )}
             </div>

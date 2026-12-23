@@ -1,77 +1,63 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import Image from 'next/image';
+import {
+  ArrowRight,
+  ArrowRightLeft,
+  BookOpen,
+  CircleAlert,
+  Inbox,
+  KeyRound,
+  Plus,
+} from 'lucide-react';
 import { sql } from '@/lib/db/neon';
 import { processExpiredRequests } from '@/lib/services/request-expiry';
+import { markOverdueLoans } from '@/lib/services/circulation';
 import { PageHeader } from '@/components/shared/PageHeader';
-import { RequestDeadlineBadge } from '@/components/requests/RequestDeadlineBadge';
 import { StatCard } from '@/components/dashboard/StatCard';
-import { StatusBadge } from '@/components/shared/StatusBadge';
-import { formatDate } from '@/lib/utils';
 import { EmptyState } from '@/components/shared/EmptyState';
 import {
-  BookOpen,
-  Inbox,
-  ArrowRightLeft,
-  CircleAlert,
-  ArrowRight,
-  Plus,
-  QrCode,
-} from 'lucide-react';
+  RequestsTable,
+  type RequestsTableRow,
+} from '@/components/requests/RequestsTable';
 
 export const metadata: Metadata = {
   title: 'Dashboard Pustakawan — Admin Lexora',
 };
-
-interface LoanRequestBook {
-  id: string;
-  title: string;
-  cover_url: string | null;
-}
-
-interface LoanRequestItemWithBook {
-  id: string;
-  book: LoanRequestBook | null;
-}
-
-interface UserProfile {
-  full_name: string;
-  member_number: string;
-}
-
-interface RecentLoanRequest {
-  id: string;
-  request_number: string;
-  requested_at: string;
-  expires_at?: string | null;
-  pickup_deadline?: string | null;
-  status: string;
-  user: UserProfile | null;
-  items: LoanRequestItemWithBook[] | null;
-}
 
 export default async function AdminDashboardPage() {
   let totalBooks = 0;
   let availableBooks = 0;
   let pendingRequestsCount = 0;
   let activeLoansCount = 0;
+  let overdueLoansCount = 0;
   let unpaidFinesCount = 0;
-  let recentRequests: RecentLoanRequest[] = [];
+  let recentRequests: RequestsTableRow[] = [];
 
   try {
     if (process.env.DATABASE_URL) {
-      // 1. Jalankan On-Demand Auto-Expire
-      await processExpiredRequests();
+      await Promise.all([processExpiredRequests(), markOverdueLoans()]);
 
       const [booksData, requestsCount, loansCount, finesCount, recentReq] =
         await Promise.all([
-          sql`SELECT COALESCE(SUM(total_stock), 0) as total, COALESCE(SUM(available_stock), 0) as available FROM books`,
-          sql`SELECT count(*) as count FROM loan_requests WHERE status = 'pending'`,
-          sql`SELECT count(*) as count FROM loans WHERE status = 'active'`,
-          sql`SELECT count(*) as count FROM fines WHERE status = 'unpaid'`,
+          sql`
+            SELECT
+              COALESCE(SUM(total_stock), 0)::int AS total,
+              COALESCE(SUM(available_stock), 0)::int AS available
+            FROM public.books
+            WHERE status = 'active'
+          `,
+          sql`SELECT COUNT(*)::int AS count FROM public.loan_requests WHERE status = 'pending'`,
+          sql`
+            SELECT
+              COUNT(*)::int AS active_count,
+              COUNT(CASE WHEN status = 'overdue' THEN 1 END)::int AS overdue_count
+            FROM public.loans
+            WHERE status IN ('active', 'overdue')
+          `,
+          sql`SELECT COUNT(*)::int AS count FROM public.fines WHERE status = 'unpaid'`,
           sql`
             SELECT lr.id, lr.request_number, lr.requested_at, lr.expires_at, lr.pickup_deadline, lr.status,
-              json_build_object('full_name', p.full_name, 'member_number', p.member_number) as user,
+              json_build_object('full_name', p.full_name, 'member_number', p.member_number) AS user,
               (
                 SELECT json_agg(
                   json_build_object(
@@ -83,25 +69,34 @@ export default async function AdminDashboardPage() {
                     )
                   )
                 )
-                FROM loan_request_items lri
-                JOIN books b ON lri.book_id = b.id
+                FROM public.loan_request_items lri
+                JOIN public.books b ON lri.book_id = b.id
                 WHERE lri.request_id = lr.id
-              ) as items
-            FROM loan_requests lr
-            LEFT JOIN profiles p ON lr.user_id = p.id
-            ORDER BY lr.created_at DESC
+              ) AS items
+            FROM public.loan_requests lr
+            LEFT JOIN public.profiles p ON lr.user_id = p.id
+            ORDER BY CASE WHEN lr.status = 'pending' THEN 0 ELSE 1 END, lr.created_at DESC
             LIMIT 5
           `,
         ]);
 
       if (booksData[0]) {
-        totalBooks = Number(booksData[0].total);
-        availableBooks = Number(booksData[0].available);
+        totalBooks = Number(booksData[0].total) || 0;
+        availableBooks = Number(booksData[0].available) || 0;
       }
-      if (requestsCount[0]) pendingRequestsCount = Number(requestsCount[0].count);
-      if (loansCount[0]) activeLoansCount = Number(loansCount[0].count);
-      if (finesCount[0]) unpaidFinesCount = Number(finesCount[0].count);
-      if (recentReq) recentRequests = recentReq as unknown as RecentLoanRequest[];
+      if (requestsCount[0]) {
+        pendingRequestsCount = Number(requestsCount[0].count) || 0;
+      }
+      if (loansCount[0]) {
+        activeLoansCount = Number(loansCount[0].active_count) || 0;
+        overdueLoansCount = Number(loansCount[0].overdue_count) || 0;
+      }
+      if (finesCount[0]) {
+        unpaidFinesCount = Number(finesCount[0].count) || 0;
+      }
+      if (recentReq) {
+        recentRequests = recentReq as unknown as RequestsTableRow[];
+      }
     }
   } catch (err) {
     console.warn('Admin dashboard fetch error from NeonDB:', err);
@@ -111,235 +106,108 @@ export default async function AdminDashboardPage() {
     <div className="space-y-8">
       <PageHeader
         title="Dashboard Pustakawan"
-        description="Ringkasan operasional sirkulasi, ketersediaan inventori, dan status layanan perpustakaan."
+        description="Ringkasan operasional sirkulasi, ketersediaan rak, dan antrean layanan hari ini."
         action={
-          <div className="flex items-center gap-2.5">
+          <>
             <Link
               href="/admin/loans"
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-border bg-surface hover:bg-surface-secondary text-xs font-bold text-foreground transition-all shadow-xs cursor-pointer"
+              className="inline-flex items-center gap-2 min-h-10 px-4 rounded-xl border border-border bg-surface hover:bg-surface-secondary text-xs font-semibold text-foreground transition-colors shadow-xs"
             >
-              <QrCode className="w-4 h-4 text-primary" />
-              <span>Scan Loket Pickup</span>
+              <KeyRound className="w-4 h-4 text-primary dark:text-accent" aria-hidden="true" />
+              <span>Konfirmasi Pengambilan</span>
             </Link>
             <Link
               href="/admin/books/new"
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-primary hover:bg-primary-hover text-white text-xs font-bold transition-all shadow-xs active:scale-95 cursor-pointer"
+              className="inline-flex items-center gap-1.5 min-h-10 px-4 rounded-xl bg-primary hover:bg-primary-hover text-white text-xs font-semibold transition-colors shadow-xs"
             >
-              <Plus className="w-4 h-4" />
+              <Plus className="w-4 h-4" aria-hidden="true" />
               <span>Tambah Buku</span>
             </Link>
-          </div>
+          </>
         }
       />
 
-      {/* Grid Stat Cards */}
+      {/* Ringkasan Operasional — Sorotan hanya muncul bila perlu tindakan */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <StatCard
-          title="Pengajuan Menunggu"
+          title="Pengajuan menunggu"
           value={pendingRequestsCount}
-          description="Perlu verifikasi & persetujuan loket"
+          unit="pengajuan"
+          description={
+            pendingRequestsCount > 0
+              ? 'Perlu verifikasi fisik di rak'
+              : 'Seluruh antrean sudah terproses'
+          }
           icon={Inbox}
           variant={pendingRequestsCount > 0 ? 'amber' : 'default'}
+          highlight={pendingRequestsCount > 0}
         />
         <StatCard
-          title="Peminjaman Aktif"
+          title="Peminjaman berjalan"
           value={activeLoansCount}
-          description="Buku fisik sedang di tangan pemustaka"
+          unit="transaksi"
+          description={
+            overdueLoansCount > 0
+              ? `${overdueLoansCount} transaksi melewati jatuh tempo`
+              : 'Tidak ada buku terlambat'
+          }
           icon={ArrowRightLeft}
-          variant="primary"
+          variant={overdueLoansCount > 0 ? 'rose' : 'primary'}
+          highlight={overdueLoansCount > 0}
         />
         <StatCard
-          title="Stok Fisik Tersedia"
-          value={`${availableBooks} / ${totalBooks}`}
-          description="Buku siap di rak perpustakaan"
+          title="Stok rak aktif"
+          value={availableBooks}
+          unit={`/ ${totalBooks} eks.`}
+          description="Buku aktif siap dipinjam"
           icon={BookOpen}
           variant="emerald"
         />
         <StatCard
-          title="Denda Belum Lunas"
-          value={`${unpaidFinesCount} Tagihan`}
-          description="Menunggu konfirmasi pelunasan loket"
+          title="Denda belum lunas"
+          value={unpaidFinesCount}
+          unit="tagihan"
+          description={
+            unpaidFinesCount > 0
+              ? 'Menunggu pelunasan di loket'
+              : 'Tidak ada tunggakan aktif'
+          }
           icon={CircleAlert}
-          variant="rose"
+          variant={unpaidFinesCount > 0 ? 'rose' : 'default'}
+          highlight={unpaidFinesCount > 0}
         />
       </div>
 
-      {/* Section Pengajuan Terbaru */}
-      <div className="space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+      {/* Antrean Pengajuan Terbaru */}
+      <section className="space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
           <div>
-            <div className="flex items-center gap-2">
-              <h3 className="text-base font-bold text-foreground">
-                Pengajuan Peminjaman Terbaru
-              </h3>
-              <span className="text-xs font-medium px-2 py-0.5 rounded-full bg-surface-secondary text-muted border border-border">
-                5 Terakhir
-              </span>
-            </div>
+            <h2 className="text-base font-bold text-foreground">
+              Pengajuan peminjaman terbaru
+            </h2>
             <p className="text-xs text-muted mt-0.5">
-              Antrean reservasi buku pemustaka yang memerlukan tindakan pustakawan.
+              Pengajuan menunggu ditampilkan paling atas agar cepat ditindaklanjuti.
             </p>
           </div>
           <Link
             href="/admin/requests"
-            className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:text-primary-hover transition-colors"
+            className="inline-flex items-center gap-1 text-xs font-semibold text-primary dark:text-accent hover:underline"
           >
-            <span>Lihat Semua Pengajuan</span>
-            <ArrowRight className="w-3.5 h-3.5" />
+            <span>Lihat semua pengajuan</span>
+            <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
           </Link>
         </div>
 
         {recentRequests.length > 0 ? (
-          <div className="rounded-2xl border border-border bg-surface overflow-hidden shadow-xs">
-            <div className="overflow-x-auto">
-              <table className="w-full text-xs">
-                <thead className="bg-surface-secondary/70 border-b border-border text-muted text-xs font-semibold">
-                  <tr>
-                    <th className="px-5 py-3 text-left">No. Pengajuan</th>
-                    <th className="px-5 py-3 text-left">Peminjam</th>
-                    <th className="px-5 py-3 text-left">Koleksi Diminta</th>
-                    <th className="px-5 py-3 text-center">Waktu Pengajuan</th>
-                    <th className="px-5 py-3 text-center">Batas Waktu</th>
-                    <th className="px-5 py-3 text-center">Status</th>
-                    <th className="px-5 py-3 text-center">Aksi</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border/70 text-foreground">
-                  {recentRequests.map((req) => {
-                    const bookItems = req.items || [];
-                    const isPending = req.status === 'pending';
-
-                    return (
-                      <tr
-                        key={req.id}
-                        className="hover:bg-surface-secondary/40 transition-colors"
-                      >
-                        {/* No. Pengajuan */}
-                        <td className="px-5 py-3.5 text-left font-semibold text-xs text-foreground whitespace-nowrap">
-                          {req.request_number}
-                        </td>
-
-                        {/* Identitas Peminjam */}
-                        <td className="px-5 py-3.5 text-left">
-                          <div className="flex items-center gap-2.5">
-                            <div className="w-8 h-8 rounded-lg bg-primary/10 text-primary flex items-center justify-center font-semibold text-xs shrink-0">
-                              {req.user?.full_name?.charAt(0) || 'U'}
-                            </div>
-                            <div>
-                              <div className="font-medium text-foreground">
-                                {req.user?.full_name || 'Anggota'}
-                              </div>
-                              <div className="text-xs text-muted">
-                                {req.user?.member_number || '-'}
-                              </div>
-                            </div>
-                          </div>
-                        </td>
-
-                        {/* Koleksi Buku Diminta + Mini Cover Stacks */}
-                        <td className="px-5 py-3.5 text-left">
-                          <div className="flex items-center gap-2.5">
-                            {/* Mini Stacks Cover */}
-                            <div className="flex items-center -space-x-3 shrink-0">
-                              {bookItems.slice(0, 3).map((item, idx) => (
-                                <div
-                                  key={item.id}
-                                  style={{ zIndex: 10 - idx }}
-                                  className="relative w-6 h-8 rounded-md overflow-hidden bg-surface-secondary border border-surface shadow-xs shrink-0"
-                                >
-                                  {item.book?.cover_url ? (
-                                    <Image
-                                      src={item.book.cover_url}
-                                      alt={item.book.title}
-                                      fill
-                                      sizes="24px"
-                                      className="object-cover"
-                                    />
-                                  ) : (
-                                    <div className="flex items-center justify-center h-full text-slate-400">
-                                      <BookOpen className="w-3 h-3 opacity-40" />
-                                    </div>
-                                  )}
-                                  <div className="absolute inset-y-0 left-0 w-1 bg-linear-to-r from-black/40 via-white/10 to-transparent pointer-events-none" />
-                                </div>
-                              ))}
-                            </div>
-
-                            <div className="text-left">
-                              <span className="font-medium text-foreground block">
-                                {bookItems.length} Buku
-                              </span>
-                              <span className="text-xs text-muted truncate max-w-44 block font-serif">
-                                {bookItems[0]?.book?.title || 'Koleksi Perpustakaan'}
-                                {bookItems.length > 1 ? ` (+${bookItems.length - 1})` : ''}
-                              </span>
-                            </div>
-                          </div>
-                        </td>
-
-                        {/* Waktu Pengajuan */}
-                        <td className="px-5 py-3.5 text-center text-muted">
-                          <span className="font-medium text-foreground block">
-                            {formatDate(req.requested_at)}
-                          </span>
-                          <span className="text-xs text-muted block">
-                            {new Date(req.requested_at).toLocaleTimeString('id-ID', {
-                              hour: '2-digit',
-                              minute: '2-digit',
-                            })} WIB
-                          </span>
-                        </td>
-
-                        {/* Batas Ambil / Batas Verifikasi */}
-                        <td className="px-5 py-3.5 text-center">
-                          <div className="flex justify-center">
-                            <RequestDeadlineBadge
-                              status={req.status}
-                              expiresAt={req.expires_at}
-                              pickupDeadline={req.pickup_deadline}
-                              requestedAt={req.requested_at}
-                            />
-                          </div>
-                        </td>
-
-                        {/* Status */}
-                        <td className="px-5 py-3.5 text-center">
-                          <div className="flex justify-center">
-                            <StatusBadge status={req.status} />
-                          </div>
-                        </td>
-
-                        {/* Tombol Aksi */}
-                        <td className="px-5 py-3.5 text-center">
-                          <div className="flex justify-center">
-                            <Link
-                              href={`/admin/requests/${req.id}`}
-                              className={`inline-flex items-center justify-center gap-1 px-3 py-1.5 text-xs font-semibold rounded-xl whitespace-nowrap shrink-0 transition-all cursor-pointer ${
-                                isPending
-                                  ? 'bg-primary text-white hover:bg-primary-hover shadow-2xs active:scale-95'
-                                  : 'border border-border bg-surface-secondary text-foreground hover:bg-surface-secondary/80'
-                              }`}
-                            >
-                              <span>{isPending ? 'Verifikasi' : 'Rincian'}</span>
-                              <ArrowRight className="w-3.5 h-3.5" />
-                            </Link>
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </div>
+          <RequestsTable requests={recentRequests} />
         ) : (
           <EmptyState
             icon={Inbox}
-            title="Belum Ada Pengajuan Masuk"
-            description="Saat ini semua pengajuan peminjaman buku pemustaka telah selesai diproses."
+            title="Belum ada pengajuan masuk"
+            description="Saat ini seluruh pengajuan peminjaman buku anggota sudah selesai diproses."
           />
         )}
-      </div>
+      </section>
     </div>
   );
 }

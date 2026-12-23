@@ -72,27 +72,15 @@ async function syncReturnFines(
   replacementCost: number
 ): Promise<void> {
   if (overdueFine > 0) {
-    const existingOverdue = await queryRows<{ id: string }>`
-      SELECT id
-      FROM public.fines
-      WHERE loan_item_id = ${item.id} AND type = 'overdue'
-      LIMIT 1
+    await sql`
+      INSERT INTO public.fines (loan_item_id, user_id, type, amount, days_overdue, status, created_at)
+      VALUES (${item.id}, ${item.user_id}, 'overdue', ${overdueFine}, ${daysOverdue}, 'unpaid', now())
+      ON CONFLICT (loan_item_id) WHERE type = 'overdue'
+      DO UPDATE SET
+        amount = EXCLUDED.amount,
+        days_overdue = EXCLUDED.days_overdue
+      WHERE public.fines.status = 'unpaid'
     `;
-
-    if (existingOverdue[0]) {
-      await sql`
-        UPDATE public.fines
-        SET amount = ${overdueFine},
-            days_overdue = ${daysOverdue}
-        WHERE id = ${existingOverdue[0].id}
-          AND status = 'unpaid'
-      `;
-    } else {
-      await sql`
-        INSERT INTO public.fines (loan_item_id, user_id, type, amount, days_overdue, status, created_at)
-        VALUES (${item.id}, ${item.user_id}, 'overdue', ${overdueFine}, ${daysOverdue}, 'unpaid', now())
-      `;
-    }
   }
 
   if (replacementCost > 0) {
@@ -200,48 +188,65 @@ export async function verifyPickupAndCreateLoan(pickupCode: string) {
       };
     }
 
-    const loanRows = await queryRows<{ id: string }>`
-      INSERT INTO public.loans (request_id, user_id, status, created_at)
-      VALUES (${pass.request_id}, ${pass.user_id}, 'active', now())
-      RETURNING id
-    `;
+    let createdLoanId: string | null = null;
+    try {
+      const loanRows = await queryRows<{ id: string }>`
+        INSERT INTO public.loans (request_id, user_id, status, created_at)
+        VALUES (${pass.request_id}, ${pass.user_id}, 'active', now())
+        RETURNING id
+      `;
 
-    const newLoan = loanRows[0];
-    const dueDate = new Date();
-    dueDate.setDate(dueDate.getDate() + CIRCULATION_RULES.LOAN_DURATION_DAYS);
+      const newLoan = loanRows[0];
+      createdLoanId = newLoan.id;
+      const dueDate = new Date(
+        Date.now() + CIRCULATION_RULES.LOAN_DURATION_DAYS * 24 * 60 * 60 * 1000
+      );
 
-    // Batch insert semua item yang disetujui dalam 1 query SQL (tanpa await dalam loop)
-    await sql`
-      INSERT INTO public.loan_items (
-        loan_id,
-        book_id,
-        due_date,
-        status,
-        damage_level,
-        replacement_cost,
-        extension_count
-      )
-      SELECT
-        ${newLoan.id},
-        lri.book_id,
-        ${dueDate.toISOString()},
-        'borrowed',
-        'none',
-        0,
-        0
-      FROM public.loan_request_items lri
-      WHERE lri.request_id = ${pass.request_id}
-        AND lri.status = 'approved'
-    `;
+      // Batch insert semua item yang disetujui dalam 1 query SQL (tanpa await dalam loop)
+      await sql`
+        INSERT INTO public.loan_items (
+          loan_id,
+          book_id,
+          due_date,
+          status,
+          damage_level,
+          replacement_cost,
+          extension_count
+        )
+        SELECT
+          ${newLoan.id},
+          lri.book_id,
+          ${dueDate.toISOString()},
+          'borrowed',
+          'none',
+          0,
+          0
+        FROM public.loan_request_items lri
+        WHERE lri.request_id = ${pass.request_id}
+          AND lri.status = 'approved'
+      `;
 
-    await sql`
-      UPDATE public.loan_requests
-      SET status = 'completed'
-      WHERE id = ${pass.request_id}
-    `;
+      await sql`
+        UPDATE public.loan_requests
+        SET status = 'completed'
+        WHERE id = ${pass.request_id}
+      `;
+    } catch (innerErr) {
+      // Kompensasi atomik agar pickup pass tidak hangus bila insert loan/items gagal
+      if (createdLoanId) {
+        await sql`DELETE FROM public.loans WHERE id = ${createdLoanId}`.catch(() => {});
+      }
+      await sql`
+        UPDATE public.pickup_passes
+        SET status = 'active', used_at = NULL
+        WHERE id = ${pass.id}
+      `.catch(() => {});
+      throw innerErr;
+    }
 
     revalidatePath('/admin/loans');
     revalidatePath('/admin/requests');
+    revalidatePath('/admin/dashboard');
     revalidatePath('/loans');
     revalidatePath('/requests');
     revalidatePath('/dashboard');
@@ -249,7 +254,7 @@ export async function verifyPickupAndCreateLoan(pickupCode: string) {
     return {
       success: true,
       text: `Pengambilan ${pass.request_number} atas nama ${pass.user_full_name} berhasil dikonfirmasi! Peminjaman aktif telah dibuat.`,
-      loanId: newLoan.id,
+      loanId: createdLoanId,
     };
   } catch (err: unknown) {
     return {
@@ -371,13 +376,12 @@ export async function returnLoanItem(
       await notifyNextWaitlistMember(item.book_id, item.book_title);
     }
 
-    // Periksa apakah masih ada item yang borrowed ATAU overdue
-    const remaining = await queryRows<{ id: string }>`
-      SELECT id
+    // Periksa sisa item aktif/overdue agar status induk loan selalu akurat
+    const remaining = await queryRows<{ status: string }>`
+      SELECT status
       FROM public.loan_items
       WHERE loan_id = ${loanIdCheck.data}
         AND status IN ('borrowed', 'overdue')
-      LIMIT 1
     `;
 
     if (remaining.length === 0) {
@@ -386,10 +390,18 @@ export async function returnLoanItem(
         SET status = 'completed'
         WHERE id = ${loanIdCheck.data}
       `;
+    } else if (!remaining.some((r) => r.status === 'overdue')) {
+      await sql`
+        UPDATE public.loans
+        SET status = 'active'
+        WHERE id = ${loanIdCheck.data}
+          AND status = 'overdue'
+      `;
     }
 
     revalidatePath(`/admin/loans/${loanIdCheck.data}`);
     revalidatePath('/admin/loans');
+    revalidatePath('/admin/dashboard');
     revalidatePath('/admin/fines');
     revalidatePath('/admin/reports');
     revalidatePath('/loans');
@@ -474,8 +486,9 @@ export async function extendLoanItem(itemId: string) {
     }
 
     const oldDue = new Date(item.due_date);
-    const newDue = new Date(oldDue);
-    newDue.setDate(newDue.getDate() + CIRCULATION_RULES.EXTENSION_DAYS);
+    const newDue = new Date(
+      oldDue.getTime() + CIRCULATION_RULES.EXTENSION_DAYS * 24 * 60 * 60 * 1000
+    );
 
     const updated = await queryRows<{ id: string }>`
       UPDATE public.loan_items

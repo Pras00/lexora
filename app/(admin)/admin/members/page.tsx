@@ -1,7 +1,6 @@
 import type { Metadata } from 'next';
 import { queryRows } from '@/lib/db/neon';
-import { AdminMembersClient } from './AdminMembersClient';
-import type { Profile } from '@/types';
+import { AdminMembersClient, type AdminMemberRow } from './AdminMembersClient';
 
 export const dynamic = 'force-dynamic';
 
@@ -10,10 +9,10 @@ export const metadata: Metadata = {
 };
 
 export default async function AdminMembersPage() {
-  let members: Profile[] = [];
+  let members: AdminMemberRow[] = [];
 
   try {
-    members = await queryRows<Profile>`
+    members = await queryRows<AdminMemberRow>`
       SELECT
         id,
         email,

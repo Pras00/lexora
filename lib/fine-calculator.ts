@@ -7,9 +7,17 @@ import {
 export const DAILY_FINE_RATE = CIRCULATION_RULES.DAILY_FINE_RATE;
 export { FINE_TYPE_LABELS } from '@/lib/constants/circulation';
 
+const WIB_OFFSET_MS = 7 * 60 * 60 * 1000;
+
+function toWibCalendarUtcDay(input: string | Date): number {
+  const date = new Date(input);
+  const wib = new Date(date.getTime() + WIB_OFFSET_MS);
+  return Date.UTC(wib.getUTCFullYear(), wib.getUTCMonth(), wib.getUTCDate());
+}
+
 /**
- * Menghitung denda keterlambatan buku.
- * Denda mulai berlaku H+1 setelah due date.
+ * Menghitung denda keterlambatan buku berdasarkan tanggal kalender WIB (UTC+7).
+ * Denda mulai berlaku H+1 setelah tanggal jatuh tempo WIB.
  */
 export function calculateOverdueFine(
   dueDateInput: string | Date,
@@ -18,15 +26,8 @@ export function calculateOverdueFine(
   daysOverdue: number;
   fineAmount: number;
 } {
-  const dueDate = new Date(dueDateInput);
-  const returnDate = new Date(returnDateInput);
-
-  const due = Date.UTC(dueDate.getUTCFullYear(), dueDate.getUTCMonth(), dueDate.getUTCDate());
-  const current = Date.UTC(
-    returnDate.getUTCFullYear(),
-    returnDate.getUTCMonth(),
-    returnDate.getUTCDate()
-  );
+  const due = toWibCalendarUtcDay(dueDateInput);
+  const current = toWibCalendarUtcDay(returnDateInput);
 
   const diffDays = Math.floor((current - due) / (1000 * 60 * 60 * 24));
   if (diffDays <= 0) {

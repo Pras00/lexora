@@ -32,8 +32,17 @@ function getDetailActionClass(isAdded: boolean, isOutOfStock: boolean): string {
 export function BookDetailClient({ book }: Readonly<BookDetailClientProps>) {
   const { addItem, hasItem } = useCartStore();
   const [imgError, setImgError] = useState(false);
+  const [cartError, setCartError] = useState<string | null>(null);
   const isAdded = hasItem(book.id);
   const isOutOfStock = book.available_stock <= 0;
+
+  const handleAdd = () => {
+    setCartError(null);
+    const res = addItem(book);
+    if (!res.success && res.message) {
+      setCartError(res.message);
+    }
+  };
 
   return (
     <div className="space-y-6">
@@ -140,24 +149,31 @@ export function BookDetailClient({ book }: Readonly<BookDetailClientProps>) {
               </p>
             </div>
 
-            <button
-              type="button"
-              onClick={() => addItem(book)}
-              disabled={isOutOfStock || isAdded}
-              className={`flex items-center justify-center gap-2 px-6 py-2.5 rounded-xl text-xs md:text-sm font-medium transition-all ${getDetailActionClass(isAdded, isOutOfStock)}`}
-            >
-              {isAdded ? (
-                <>
-                  <Check className="w-4 h-4" />
-                  <span>Ada di Keranjang Peminjaman</span>
-                </>
-              ) : (
-                <>
-                  <Plus className="w-4 h-4" />
-                  <span>Tambah ke Keranjang Pinjam</span>
-                </>
+            <div className="flex flex-col items-stretch sm:items-end gap-1.5">
+              <button
+                type="button"
+                onClick={handleAdd}
+                disabled={isOutOfStock || isAdded}
+                className={`flex items-center justify-center gap-2 px-6 py-2.5 rounded-xl text-xs md:text-sm font-medium transition-all ${getDetailActionClass(isAdded, isOutOfStock)}`}
+              >
+                {isAdded ? (
+                  <>
+                    <Check className="w-4 h-4" />
+                    <span>Ada di Keranjang Peminjaman</span>
+                  </>
+                ) : (
+                  <>
+                    <Plus className="w-4 h-4" />
+                    <span>Tambah ke Keranjang Pinjam</span>
+                  </>
+                )}
+              </button>
+              {cartError && (
+                <p role="alert" className="text-xs font-medium text-rose-600 dark:text-rose-400">
+                  {cartError}
+                </p>
               )}
-            </button>
+            </div>
           </div>
         </div>
       </div>

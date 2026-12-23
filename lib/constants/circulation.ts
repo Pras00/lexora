@@ -23,9 +23,16 @@ export const DAMAGE_MULTIPLIERS: Record<DamageLevel, number> = {
   lost: 2.0,
 };
 
+export const DAMAGE_LEVEL_LABELS: Record<DamageLevel, string> = {
+  none: 'Baik / Utuh',
+  minor: 'Rusak Ringan',
+  major: 'Rusak Berat',
+  lost: 'Hilang',
+};
+
 export const FINE_TYPE_LABELS: Record<string, string> = {
   overdue: 'Keterlambatan (Rp 1.000/hari)',
-  minor_damage: 'Kerusakan Ringan (50% harga buku)',
-  major_damage: 'Kerusakan Berat (150% harga buku)',
+  damage_minor: 'Kerusakan Ringan (50% harga buku)',
+  damage_major: 'Kerusakan Berat (150% harga buku)',
   lost: 'Buku Hilang (200% harga buku)',
 };

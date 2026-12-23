@@ -54,6 +54,7 @@ export default async function BookDetailPage({
         FROM public.books b
         LEFT JOIN public.categories c ON b.category_id = c.id
         WHERE b.id = ${id}::uuid
+          AND b.status = 'active'
         LIMIT 1
       `;
       book = rows[0] ?? null;

@@ -24,12 +24,17 @@ export function BookCard({ book }: Readonly<BookCardProps>) {
   const isAdded = hasItem(book.id);
   const isOutOfStock = book.available_stock <= 0;
   const [imgError, setImgError] = useState(false);
+  const [cartFeedback, setCartFeedback] = useState<string | null>(null);
 
   const handleAddToCart = (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
     if (!isOutOfStock && !isAdded) {
-      addItem(book);
+      const res = addItem(book);
+      if (!res.success && res.message) {
+        setCartFeedback(res.message);
+        setTimeout(() => setCartFeedback(null), 3000);
+      }
     }
   };
 
@@ -115,6 +120,11 @@ export function BookCard({ book }: Readonly<BookCardProps>) {
             )}
           </button>
         </div>
+        {cartFeedback && (
+          <p role="alert" className="mt-2 text-xs font-medium text-rose-600 dark:text-rose-400">
+            {cartFeedback}
+          </p>
+        )}
       </div>
     </div>
   );

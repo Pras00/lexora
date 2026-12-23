@@ -1,12 +1,16 @@
 'use client';
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { CircleAlert } from 'lucide-react';
 import { PageHeader } from '@/components/shared/PageHeader';
 import { StatusBadge } from '@/components/shared/StatusBadge';
 import { EmptyState } from '@/components/shared/EmptyState';
 import { FilterTabs } from '@/components/shared/FilterTabs';
+import { SearchInput } from '@/components/shared/SearchInput';
+import { Pagination } from '@/components/shared/Pagination';
+import { DataTableCard, DataTableHeader } from '@/components/shared/DataTable';
+import { UserAvatar } from '@/components/shared/UserAvatar';
 import { AlertBanner } from '@/components/shared/AlertBanner';
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
 import { formatCurrency, formatDate } from '@/lib/utils';
@@ -21,6 +25,9 @@ interface AdminFinesClientProps {
 export function AdminFinesClient({ fines }: Readonly<AdminFinesClientProps>) {
   const router = useRouter();
   const [filter, setFilter] = useState<'unpaid' | 'paid' | 'all'>('unpaid');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
   const [confirmTarget, setConfirmTarget] = useState<FineWithDetails | null>(
     null
   );
@@ -30,10 +37,24 @@ export function AdminFinesClient({ fines }: Readonly<AdminFinesClientProps>) {
     text: string;
   } | null>(null);
 
-  const filteredFines = fines.filter((f) => {
-    if (filter === 'all') return true;
-    return f.status === filter;
-  });
+  const filteredFines = useMemo(() => {
+    const query = searchQuery.toLowerCase().trim();
+    return fines.filter((f) => {
+      if (filter !== 'all' && f.status !== filter) return false;
+      if (!query) return true;
+      const matchName = f.user?.full_name?.toLowerCase().includes(query);
+      const matchMember = f.user?.member_number?.toLowerCase().includes(query);
+      const matchBook = f.loan_item?.book?.title?.toLowerCase().includes(query);
+      return Boolean(matchName || matchMember || matchBook);
+    });
+  }, [fines, filter, searchQuery]);
+
+  const totalPages = Math.ceil(filteredFines.length / pageSize) || 1;
+  const activePage = Math.min(currentPage, totalPages);
+  const paginatedFines = useMemo(() => {
+    const start = (activePage - 1) * pageSize;
+    return filteredFines.slice(start, start + pageSize);
+  }, [filteredFines, activePage, pageSize]);
 
   const handleConfirmPayment = async () => {
     if (!confirmTarget) return;
@@ -82,83 +103,122 @@ export function AdminFinesClient({ fines }: Readonly<AdminFinesClientProps>) {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Manajemen Denda & Sanksi Finansial"
-        description="Pantau dan konfirmasi pelunasan denda keterlambatan serta biaya ganti rugi fisik koleksi perpustakaan."
+        title="Denda & Sanksi"
+        description="Pantau dan konfirmasi pelunasan denda keterlambatan maupun biaya ganti rugi buku."
       />
 
       {feedback && <AlertBanner type={feedback.type} message={feedback.text} />}
 
-      <FilterTabs options={tabOptions} value={filter} onChange={setFilter} />
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <FilterTabs
+          options={tabOptions}
+          value={filter}
+          onChange={(val) => {
+            setFilter(val);
+            setCurrentPage(1);
+          }}
+        />
+        <div className="w-full lg:w-72 shrink-0">
+          <SearchInput
+            value={searchQuery}
+            onChange={(val) => {
+              setSearchQuery(val);
+              setCurrentPage(1);
+            }}
+            placeholder="Cari anggota atau judul buku..."
+          />
+        </div>
+      </div>
 
       {filteredFines.length > 0 ? (
-        <div className="rounded-2xl border border-border bg-surface overflow-hidden shadow-xs">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-surface-secondary/70 border-b border-border text-muted uppercase font-semibold">
-                <tr>
-                  <th className="px-5 py-3.5">Nama Anggota</th>
-                  <th className="px-5 py-3.5">Buku Terkait</th>
-                  <th className="px-5 py-3.5">Kategori Denda</th>
-                  <th className="px-5 py-3.5">Nominal</th>
-                  <th className="px-5 py-3.5">Status</th>
-                  <th className="px-5 py-3.5 text-right">Aksi</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border/60 text-foreground">
-                {filteredFines.map((fine) => (
-                  <tr
-                    key={fine.id}
-                    className="hover:bg-surface-secondary/40 transition-colors"
-                  >
-                    <td className="px-5 py-4 font-semibold">
-                      <div className="text-sm">{fine.user?.full_name}</div>
-                      <div className="lib-index-label text-xs text-primary">
-                        {fine.user?.member_number}
+        <DataTableCard
+          footer={
+            <Pagination
+              currentPage={activePage}
+              totalPages={totalPages}
+              totalItems={filteredFines.length}
+              pageSize={pageSize}
+              onPageChange={setCurrentPage}
+              onPageSizeChange={setPageSize}
+            />
+          }
+        >
+          <table className="w-full text-sm">
+            <DataTableHeader>
+              <tr>
+                <th className="px-5 py-3 text-left">Anggota</th>
+                <th className="px-5 py-3 text-left">Buku Terkait</th>
+                <th className="px-5 py-3 text-left">Kategori Denda</th>
+                <th className="px-5 py-3 text-right">Nominal</th>
+                <th className="px-5 py-3 text-left">Status</th>
+                <th className="px-5 py-3 text-right">Aksi</th>
+              </tr>
+            </DataTableHeader>
+            <tbody className="divide-y divide-border/70 text-foreground">
+              {paginatedFines.map((fine) => (
+                <tr
+                  key={fine.id}
+                  className="hover:bg-surface-secondary/45 transition-colors"
+                >
+                  <td className="px-5 py-3.5">
+                    <div className="flex items-center gap-2.5">
+                      <UserAvatar name={fine.user?.full_name} size="sm" />
+                      <div className="min-w-0">
+                        <p className="text-xs font-semibold text-foreground truncate max-w-40">
+                          {fine.user?.full_name}
+                        </p>
+                        <p className="text-xs text-muted tabular-nums">
+                          {fine.user?.member_number}
+                        </p>
                       </div>
-                    </td>
-                    <td className="px-5 py-4 text-foreground max-w-xs truncate">
-                      {fine.loan_item?.book?.title || 'Buku Perpustakaan'}
-                    </td>
-                    <td className="px-5 py-4 text-foreground">
-                      <div>{FINE_TYPE_LABELS[fine.type] || fine.type}</div>
-                      {fine.days_overdue > 0 && (
-                        <div className="text-xs text-amber-600 dark:text-amber-400">
-                          {fine.days_overdue} hari telat
-                        </div>
-                      )}
-                    </td>
-                    <td className="px-5 py-4 font-bold text-sm tabular-nums">
-                      {formatCurrency(fine.amount)}
-                    </td>
-                    <td className="px-5 py-4">
-                      <StatusBadge status={fine.status} />
-                    </td>
-                    <td className="px-5 py-4 text-right">
-                      {fine.status === 'unpaid' ? (
-                        <button
-                          type="button"
-                          onClick={() => setConfirmTarget(fine)}
-                          className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white transition-colors cursor-pointer"
-                        >
-                          Konfirmasi Lunas
-                        </button>
-                      ) : (
-                        <span className="text-xs text-muted">
-                          Lunas {formatDate(fine.paid_at)}
-                        </span>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
+                    </div>
+                  </td>
+                  <td className="px-5 py-3.5 text-xs text-foreground max-w-xs truncate">
+                    {fine.loan_item?.book?.title || 'Buku perpustakaan'}
+                  </td>
+                  <td className="px-5 py-3.5 text-xs text-foreground">
+                    <div>{FINE_TYPE_LABELS[fine.type] || fine.type}</div>
+                    {fine.days_overdue > 0 && (
+                      <div className="text-xs text-amber-700 dark:text-amber-300 tabular-nums">
+                        {fine.days_overdue} hari terlambat
+                      </div>
+                    )}
+                  </td>
+                  <td className="px-5 py-3.5 text-right font-semibold text-xs tabular-nums whitespace-nowrap">
+                    {formatCurrency(fine.amount)}
+                  </td>
+                  <td className="px-5 py-3.5 whitespace-nowrap">
+                    <StatusBadge status={fine.status} />
+                  </td>
+                  <td className="px-5 py-3.5 text-right whitespace-nowrap">
+                    {fine.status === 'unpaid' ? (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmTarget(fine)}
+                        className="inline-flex items-center min-h-9 px-3.5 text-xs font-semibold rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white transition-colors cursor-pointer"
+                      >
+                        Konfirmasi Lunas
+                      </button>
+                    ) : (
+                      <span className="text-xs text-muted tabular-nums">
+                        Lunas {formatDate(fine.paid_at)}
+                      </span>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </DataTableCard>
       ) : (
         <EmptyState
           icon={CircleAlert}
-          title="Tidak Ada Data Denda"
-          description="Tidak ditemukan catatan tagihan denda untuk filter ini."
+          title="Tidak ada data denda"
+          description={
+            searchQuery
+              ? `Tidak ada tagihan yang cocok dengan "${searchQuery}".`
+              : 'Tidak ditemukan catatan tagihan denda untuk filter ini.'
+          }
         />
       )}
 

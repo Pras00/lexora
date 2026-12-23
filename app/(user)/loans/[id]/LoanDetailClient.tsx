@@ -18,9 +18,11 @@ interface LoanDetailClientProps {
 function getExtendButtonLabel(
   isExtending: boolean,
   extensionCount: number,
-  isOverdue: boolean
+  isOverdue: boolean,
+  status: string
 ): string {
   if (isExtending) return 'Memproses...';
+  if (status !== 'borrowed') return 'Sudah Diproses';
   if (extensionCount > 0) return 'Maksimal 1x Perpanjangan';
   if (isOverdue) return 'Tidak Dapat Diperpanjang';
   return 'Perpanjang +7 Hari';
@@ -127,7 +129,8 @@ export function LoanDetailClient({ loan }: Readonly<LoanDetailClientProps>) {
                     {getExtendButtonLabel(
                       extendingItemId === item.id,
                       item.extension_count,
-                      isOverdue
+                      isOverdue,
+                      item.status
                     )}
                   </span>
                 </button>

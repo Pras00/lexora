@@ -6,24 +6,21 @@ import { usePathname } from 'next/navigation';
 import { X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { LexoraLogo } from '@/components/shared/LexoraLogo';
-
-interface NavItem {
-  name: string;
-  href: string;
-  icon: React.ComponentType<{ className?: string }>;
-}
+import type { NavGroup, NavItem } from '@/lib/navigation';
 
 interface MobileNavProps {
-  isOpen: boolean;
-  onClose: () => void;
-  navigation: NavItem[];
-  isAdmin?: boolean;
+  readonly isOpen: boolean;
+  readonly onClose: () => void;
+  readonly navigation: readonly NavItem[];
+  readonly groups?: readonly NavGroup[];
+  readonly isAdmin?: boolean;
 }
 
 export function MobileNav({
   isOpen,
   onClose,
   navigation,
+  groups,
   isAdmin,
 }: Readonly<MobileNavProps>) {
   const pathname = usePathname();
@@ -63,7 +60,7 @@ export function MobileNav({
               <button
                 type="button"
                 onClick={onClose}
-                className="p-1.5 rounded-lg text-muted hover:text-foreground hover:bg-surface-secondary transition-colors cursor-pointer"
+                className="w-11 h-11 inline-flex items-center justify-center rounded-xl text-muted hover:text-foreground hover:bg-surface-secondary transition-colors cursor-pointer"
                 aria-label="Tutup menu navigasi"
               >
                 <X className="w-5 h-5" />
@@ -71,31 +68,42 @@ export function MobileNav({
             </div>
 
             {/* Nav items */}
-            <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
-              {navigation.map((item) => {
-                const Icon = item.icon;
-                const isActive =
-                  item.href === '/dashboard' || item.href === '/admin/dashboard'
-                    ? pathname === item.href
-                    : pathname.startsWith(item.href);
+            <nav aria-label="Navigasi mobile" className="flex-1 px-3 py-4 space-y-4 overflow-y-auto">
+              {(groups && groups.length > 0 ? groups : [{ label: '', items: navigation }]).map((group) => (
+                <div key={group.label || 'default'} className="space-y-1">
+                  {group.label && (
+                    <p className="px-3 text-xs font-semibold text-muted uppercase tracking-wider">
+                      {group.label}
+                    </p>
+                  )}
+                  <div className="space-y-0.5">
+                    {group.items.map((item) => {
+                      const Icon = item.icon;
+                      const isActive =
+                        item.href === '/dashboard' || item.href === '/admin/dashboard'
+                          ? pathname === item.href
+                          : pathname.startsWith(item.href);
 
-                return (
-                  <Link
-                    key={item.name}
-                    href={item.href}
-                    onClick={onClose}
-                    className={cn(
-                      'flex items-center gap-3 px-3 py-2.5 text-sm font-medium rounded-lg transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40',
-                      isActive
-                        ? 'bg-primary/10 text-primary font-semibold'
-                        : 'text-muted hover:text-foreground hover:bg-surface-secondary'
-                    )}
-                  >
-                    <Icon className="w-4 h-4" />
-                    <span>{item.name}</span>
-                  </Link>
-                );
-              })}
+                      return (
+                        <Link
+                          key={item.name}
+                          href={item.href}
+                          onClick={onClose}
+                          className={cn(
+                            'flex items-center gap-3 px-3.5 min-h-11 text-sm font-medium rounded-xl transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40',
+                            isActive
+                              ? 'bg-accent-subtle text-primary dark:text-accent font-semibold'
+                              : 'text-muted hover:text-foreground hover:bg-surface-secondary'
+                          )}
+                        >
+                          <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
+                          <span>{item.name}</span>
+                        </Link>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
             </nav>
           </motion.div>
         </div>
