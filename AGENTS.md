@@ -13,9 +13,10 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 # Lexora Engineering & Design Rules
 
 ## 1. Skills & Anti-AI-Slop Discipline
-- **Selalu baca skills relevan di `.agents/skills/` sebelum merancang atau mengubah UI/kode** (mis. `impeccable`, `frontend-design`, `scrollytelling-design`, `ui-ux-pro-max`, `codebase-design`).
+- **Selalu baca skills relevan di `.agents/skills/` sebagai fondasi, bukan belenggu:** Gunakan `impeccable`, `frontend-design`, `scrollytelling-design`, `ui-ux-pro-max`, dan `codebase-design` sebagai kompas kualitas — lalu optimalkan potensi kreatif penuh layaknya Principal UI/UX Designer.
+- **Berani merancang komposisi kelas dunia:** Jangan terlalu defensif menghindari dekorasi hingga membuat kanvas terasa polos, datar, atau kosong tak seimbang. Ambil inspirasi dari produk terbaik dunia (editorial, literasi, maupun SaaS modern) — gunakan kedalaman permukaan, proporsi konten-ruang kosong yang matang, aset nyata, dan transisi halaman yang halus selama tetap fungsional, cepat, dan *crafted*.
 - **Resolusi konflik antar skills:** Jika ada aturan skills atau dokumen (`DESIGN.md` vs kode terbaru) yang bertabrakan, ambil keputusan terbaik berdasarkan konteks permukaan (*Persuade* vs *Operate*), konsistensi identitas visual yang sudah berjalan, dan kenyamanan pengguna akhir — jelaskan pilihan tersebut secara singkat dan jujur bila diminta analisis.
-- **Tolak tegas template AI Slop:** Hindari wallpaper blob/gradient glow, pola dot-matrix dekoratif, eyebrow pill berkedip (`animate-pulse`), *ghost card* (`border + shadow-xl` berlapis di ruang kosong), nested card soup, monospace sebagai hiasan, dan palet warna yang tidak menyatu antara Light & Dark Mode.
+- **Tolak tegas template AI Slop:** Hindari wallpaper blob/gradient glow murahan, pola dot-matrix dekoratif, eyebrow pill berkedip (`animate-pulse`), *ghost card* (`border + shadow-xl` berlapis di ruang kosong), nested card soup, monospace sebagai hiasan, dan palet warna yang tidak menyatu antara Light & Dark Mode.
 - **Ikuti `DESIGN.md` dan `app/globals.css`:** Gunakan token semantik canonical; jangan menabur warna hex arbitrer di JSX.
 
 ## 2. Execution Quality & Precision
@@ -45,7 +46,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
   - `components/<domain>/` dikelompokkan berdasarkan fitur (`auth/`, `books/`, `landing/`, `layout/`, `shared/`, dll.), satu tanggung jawab jelas per komponen agar mudah dipakai ulang (*reusable*).
   - `lib/` untuk logic non-UI (`auth/`, `db/`, `validations/`, `services/`, `hooks/`, `scroll/`).
 - **Penamaan:**
-  - Komponen React & tipe: `PascalCase` (`AuthSplitLayout.tsx`, `LoginForm.tsx`).
+  - Komponen React & tipe: `PascalCase` (`AuthShell.tsx`, `LoginForm.tsx`).
   - Hook, utility, route API, dan skema validasi: `kebab-case` / `camelCase` yang konsisten (`use-stage.ts`, `auth.schema.ts`).
 - **Modularitas:** Jangan mencampur logic fetch/validasi kompleks, komponen UI besar, dan markup statis dalam satu file; pecah secara wajar saat meningkatkan keterbacaan dan reusabilitas.
 

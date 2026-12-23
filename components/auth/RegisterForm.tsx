@@ -55,7 +55,7 @@ function PasswordConfirmHint({
   return (
     <p
       id="register-confirm-hint"
-      className={`text-xs mt-1.5 min-h-4 inline-flex items-center gap-1 ${colorClass}`}
+      className={`text-xs mt-1 min-h-4 inline-flex items-center gap-1 ${colorClass}`}
     >
       {passwordsMatch && <Check className="w-3 h-3 shrink-0" aria-hidden="true" />}
       <span>{text}</span>
@@ -96,7 +96,7 @@ function PasswordField({
 }: Readonly<PasswordFieldProps>) {
   return (
     <div>
-      <label htmlFor={id} className="block text-sm font-medium mb-1.5">
+      <label htmlFor={id} className="block text-sm font-medium mb-1.5 lg:mb-1">
         {label}
       </label>
       <div className="relative">
@@ -109,14 +109,14 @@ function PasswordField({
           aria-describedby={errorMessage ? errorId : hintId}
           placeholder={placeholder}
           {...registration}
-          className="auth-input w-full h-12 pl-3.5 pr-12 rounded-xl text-base sm:text-sm"
+          className="auth-input w-full h-12 lg:h-10.5 pl-3.5 pr-12 lg:pr-11 rounded-xl text-base sm:text-sm"
         />
         <button
           type="button"
           onClick={onToggleShow}
           aria-label={show ? hideLabel : showLabel}
           aria-pressed={show}
-          className="absolute right-0.5 top-1/2 -translate-y-1/2 w-11 h-11 flex items-center justify-center rounded-lg auth-muted hover:text-lib-ink dark:hover:text-lib-paper transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-lib-cobalt"
+          className="absolute right-0.5 top-1/2 -translate-y-1/2 w-11 h-11 lg:w-9 lg:h-9 flex items-center justify-center rounded-lg auth-muted hover:text-lib-ink dark:hover:text-lib-paper transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-lib-cobalt"
         >
           {show ? (
             <EyeOff className="w-4 h-4" aria-hidden="true" />
@@ -143,7 +143,7 @@ function PasswordLengthHint({ hasMinLength }: Readonly<{ hasMinLength: boolean }
   return (
     <p
       id="register-password-hint"
-      className={`text-xs mt-1.5 inline-flex items-center gap-1 ${
+      className={`text-xs mt-1 inline-flex items-center gap-1 ${
         hasMinLength ? 'text-lib-sage dark:text-emerald-300 font-medium' : 'auth-muted'
       }`}
     >
@@ -182,7 +182,7 @@ function RegisterTextField({
 }>) {
   return (
     <div>
-      <label htmlFor={id} className="block text-sm font-medium mb-1.5">
+      <label htmlFor={id} className="block text-sm font-medium mb-1.5 lg:mb-1">
         {label}
       </label>
       <input
@@ -198,12 +198,12 @@ function RegisterTextField({
         aria-describedby={errorMessage ? errorId : undefined}
         placeholder={placeholder}
         {...registration}
-        className="auth-input w-full h-12 px-3.5 rounded-xl text-base sm:text-sm"
+        className="auth-input w-full h-12 lg:h-10.5 px-3.5 rounded-xl text-base sm:text-sm"
       />
       {errorMessage && (
         <p
           id={errorId}
-          className="text-xs font-medium mt-1.5 text-rose-700 dark:text-rose-300"
+          className="text-xs font-medium mt-1 text-rose-700 dark:text-rose-300"
         >
           {errorMessage}
         </p>
@@ -272,7 +272,7 @@ export function RegisterForm() {
   }
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-4">
+    <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-4 lg:space-y-2.5">
       {errorMsg && (
         <div
           role="alert"
@@ -363,11 +363,11 @@ export function RegisterForm() {
         />
       </div>
 
-      <div className="pt-2">
+      <div className="pt-2 lg:pt-1.5">
         <button
           type="submit"
           disabled={isLoading}
-          className="auth-btn-primary w-full h-12 inline-flex items-center justify-center gap-2 rounded-xl text-sm font-bold disabled:opacity-65 cursor-pointer"
+          className="auth-btn-primary w-full h-12 lg:h-11 inline-flex items-center justify-center gap-2 rounded-xl text-sm font-bold disabled:opacity-65 cursor-pointer"
         >
           {isLoading ? (
             <>
