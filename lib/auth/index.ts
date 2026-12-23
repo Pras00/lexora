@@ -1,3 +1,4 @@
+import { cache } from 'react';
 import { cookies } from 'next/headers';
 import type { Profile, User } from '@/types';
 import { queryRows } from '@/lib/db/neon';
@@ -38,10 +39,10 @@ function buildUserFromProfile(profile: DbProfileRow): User {
  * Mengambil user & profile terautentikasi dari cookie sesi bertanda tangan (Server Side).
  * Selalu memverifikasi status dan role aktual dari PostgreSQL.
  */
-export async function getCurrentUser(): Promise<{
+export const getCurrentUser = cache(async (): Promise<{
   user: User | null;
   profile: Profile | null;
-}> {
+}> => {
   try {
     const cookieStore = await cookies();
     const sessionCookie = cookieStore.get(SESSION_COOKIE_NAME)?.value;
@@ -108,7 +109,7 @@ export async function getCurrentUser(): Promise<{
     console.error('[Lexora Auth] Gagal memuat sesi pengguna:', err);
     return { user: null, profile: null };
   }
-}
+});
 
 export async function requireAuth(): Promise<
   { ok: true; user: User; profile: Profile } | { ok: false; error: string }

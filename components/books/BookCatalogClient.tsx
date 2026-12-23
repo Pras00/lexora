@@ -1,55 +1,111 @@
 'use client';
 
-import { useState, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { BookWithCategory, Category } from '@/types';
 import { BookCard } from './BookCard';
 import { SearchInput } from '@/components/shared/SearchInput';
+import { CategoryFilterDropdown } from '@/components/shared/CategoryFilterDropdown';
+import { Pagination } from '@/components/shared/Pagination';
 import { EmptyState } from '@/components/shared/EmptyState';
 import { BookOpen, X } from 'lucide-react';
 
 interface BookCatalogClientProps {
-  initialBooks: BookWithCategory[];
-  categories: Category[];
-  initialQuery?: string;
-  initialCategory?: string;
+  readonly initialBooks: BookWithCategory[];
+  readonly categories: Category[];
+  readonly initialQuery?: string;
+  readonly initialCategory?: string;
+  readonly initialOnlyAvailable?: boolean;
+  readonly initialPage?: number;
 }
+
+const DEFAULT_PAGE_SIZE = 15;
 
 export function BookCatalogClient({
   initialBooks,
   categories,
   initialQuery = '',
   initialCategory = 'all',
+  initialOnlyAvailable = false,
+  initialPage = 1,
 }: Readonly<BookCatalogClientProps>) {
+  // Resolve slug or UUID initialCategory safely
+  const resolvedInitialCategory = useMemo(() => {
+    if (!initialCategory || initialCategory === 'all') return 'all';
+    const byId = categories.find((c) => c.id === initialCategory);
+    if (byId) return byId.id;
+    const bySlug = categories.find((c) => c.slug === initialCategory);
+    if (bySlug) return bySlug.id;
+    return 'all';
+  }, [categories, initialCategory]);
+
   const [searchQuery, setSearchQuery] = useState(initialQuery);
-  const [selectedCategory, setSelectedCategory] = useState<string>(initialCategory);
-  const [onlyAvailable, setOnlyAvailable] = useState(false);
+  const [selectedCategory, setSelectedCategory] = useState<string>(
+    resolvedInitialCategory
+  );
+  const [onlyAvailable, setOnlyAvailable] = useState(initialOnlyAvailable);
+  const [currentPage, setCurrentPage] = useState(initialPage);
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
+
+  // Sync filter state to URL without triggering full server re-fetch
+  useEffect(() => {
+    const params = new URLSearchParams();
+    if (searchQuery.trim()) params.set('q', searchQuery.trim());
+    if (selectedCategory !== 'all') {
+      const cat = categories.find((c) => c.id === selectedCategory);
+      params.set('cat', cat?.slug ?? selectedCategory);
+    }
+    if (onlyAvailable) params.set('avail', '1');
+    if (currentPage > 1) params.set('page', String(currentPage));
+
+    const queryStr = params.toString();
+    const nextUrl = queryStr
+      ? `${window.location.pathname}?${queryStr}`
+      : window.location.pathname;
+    window.history.replaceState(null, '', nextUrl);
+  }, [searchQuery, selectedCategory, onlyAvailable, currentPage, categories]);
+
+  // Precompute category counts once with Map
+  const categoryCounts = useMemo(() => {
+    const counts: Record<string, number> = { all: initialBooks.length };
+    for (const cat of categories) {
+      counts[cat.id] = 0;
+    }
+    for (const book of initialBooks) {
+      if (book.category_id) {
+        counts[book.category_id] = (counts[book.category_id] ?? 0) + 1;
+      }
+    }
+    return counts;
+  }, [initialBooks, categories]);
 
   const filteredBooks = useMemo(() => {
+    const query = searchQuery.trim().toLowerCase();
     return initialBooks.filter((book) => {
-      // 1. Filter Kategori
       if (selectedCategory !== 'all' && book.category_id !== selectedCategory) {
         return false;
       }
-
-      // 2. Filter Ketersediaan Stok
       if (onlyAvailable && book.available_stock <= 0) {
         return false;
       }
-
-      // 3. Filter Pencarian Text
-      if (searchQuery.trim()) {
-        const query = searchQuery.toLowerCase();
-        const matchTitle = book.title.toLowerCase().includes(query);
-        const matchAuthor = book.author.toLowerCase().includes(query);
-        const matchIsbn = book.isbn.toLowerCase().includes(query);
-        const matchCategory = book.category?.name?.toLowerCase().includes(query) ?? false;
-        const matchDescription = book.description?.toLowerCase().includes(query) ?? false;
-        return matchTitle || matchAuthor || matchIsbn || matchCategory || matchDescription;
+      if (query) {
+        return (
+          book.title.toLowerCase().includes(query) ||
+          book.author.toLowerCase().includes(query) ||
+          book.isbn.toLowerCase().includes(query) ||
+          (book.category?.name?.toLowerCase().includes(query) ?? false) ||
+          (book.description?.toLowerCase().includes(query) ?? false)
+        );
       }
-
       return true;
     });
   }, [initialBooks, searchQuery, selectedCategory, onlyAvailable]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredBooks.length / pageSize));
+  const safePage = Math.min(currentPage, totalPages);
+  const paginatedBooks = useMemo(() => {
+    const start = (safePage - 1) * pageSize;
+    return filteredBooks.slice(start, start + pageSize);
+  }, [filteredBooks, safePage, pageSize]);
 
   const hasActiveFilters =
     searchQuery.trim() !== '' ||
@@ -60,109 +116,109 @@ export function BookCatalogClient({
     setSearchQuery('');
     setSelectedCategory('all');
     setOnlyAvailable(false);
+    setCurrentPage(1);
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       {/* Search & Filter Bar */}
-      <div className="p-4 md:p-5 rounded-2xl border border-border bg-surface shadow-xs space-y-4">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-          <div className="flex-1">
+      <div className="p-4 rounded-2xl border border-border bg-surface shadow-xs">
+        <div className="flex flex-col md:flex-row md:items-center gap-3">
+          <div className="flex-1 min-w-0">
             <SearchInput
               value={searchQuery}
-              onChange={setSearchQuery}
-              placeholder="Cari judul buku, pengarang, atau nomor ISBN..."
+              onChange={(val) => {
+                setSearchQuery(val);
+                setCurrentPage(1);
+              }}
+              placeholder="Cari judul, pengarang, atau ISBN..."
             />
           </div>
 
-          {/* Toggle Hanya Stok Tersedia */}
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <CategoryFilterDropdown
+              categories={categories}
+              selectedCategory={selectedCategory}
+              onSelectCategory={(catId) => {
+                setSelectedCategory(catId);
+                setCurrentPage(1);
+              }}
+              categoryCounts={categoryCounts}
+            />
+
             <button
               type="button"
-              onClick={() => setOnlyAvailable(!onlyAvailable)}
-              className={`inline-flex items-center gap-2 px-3.5 py-2 text-xs font-semibold rounded-xl border transition-all cursor-pointer ${
+              onClick={() => {
+                setOnlyAvailable((prev) => !prev);
+                setCurrentPage(1);
+              }}
+              aria-pressed={onlyAvailable}
+              className={`inline-flex items-center gap-2 px-3.5 min-h-11 sm:min-h-10 text-xs font-semibold rounded-xl border transition-colors cursor-pointer whitespace-nowrap ${
                 onlyAvailable
-                  ? 'bg-indigo-50 border-indigo-200 text-indigo-700 dark:bg-indigo-950/40 dark:border-indigo-800 dark:text-indigo-300'
-                  : 'bg-surface border-border text-muted hover:border-slate-300 dark:hover:border-slate-700'
+                  ? 'bg-accent-subtle border-primary/40 text-primary dark:text-indigo-300'
+                  : 'bg-surface border-border text-muted hover:text-foreground hover:bg-surface-secondary/70'
               }`}
             >
               <span
+                aria-hidden="true"
                 className={`w-2 h-2 rounded-full ${
-                  onlyAvailable ? 'bg-indigo-600' : 'bg-slate-300 dark:bg-slate-600'
+                  onlyAvailable ? 'bg-primary dark:bg-indigo-300' : 'bg-border-strong'
                 }`}
               />
-              <span>Hanya Stok Tersedia</span>
+              <span>Stok Tersedia</span>
             </button>
 
             {hasActiveFilters && (
               <button
                 type="button"
                 onClick={handleResetFilters}
-                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 rounded-xl transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1 px-3 min-h-11 sm:min-h-10 text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 rounded-xl transition-colors cursor-pointer"
                 title="Hapus semua filter"
               >
-                <X className="w-3.5 h-3.5" />
+                <X className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>Reset</span>
               </button>
             )}
           </div>
         </div>
-
-        {/* Category Pills (Horizontal Scroll) */}
-        <div className="pt-2 border-t border-border flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
-          <button
-            type="button"
-            onClick={() => setSelectedCategory('all')}
-            className={`px-3.5 py-1.5 text-xs font-bold rounded-xl whitespace-nowrap transition-all cursor-pointer ${
-              selectedCategory === 'all'
-                ? 'bg-primary text-white shadow-xs'
-                : 'bg-surface-secondary text-muted hover:text-foreground hover:bg-slate-200 dark:hover:bg-slate-800'
-            }`}
-          >
-            Semua Koleksi ({initialBooks.length})
-          </button>
-
-          {categories.map((cat) => {
-            const count = initialBooks.filter(
-              (b) => b.category_id === cat.id
-            ).length;
-            const isSelected = selectedCategory === cat.id;
-
-            return (
-              <button
-                key={cat.id}
-                type="button"
-                onClick={() => setSelectedCategory(cat.id)}
-                className={`px-3.5 py-1.5 text-xs font-bold rounded-xl whitespace-nowrap transition-all cursor-pointer ${
-                  isSelected
-                    ? 'bg-primary text-white shadow-xs'
-                    : 'bg-surface-secondary text-muted hover:text-foreground hover:bg-slate-200 dark:hover:bg-slate-800'
-                }`}
-              >
-                {cat.name} ({count})
-              </button>
-            );
-          })}
-        </div>
       </div>
 
       {/* Info Jumlah Hasil */}
       <div className="flex items-center justify-between text-xs text-muted px-1">
+        <h2 className="sr-only">Daftar Koleksi Buku</h2>
         <p>
-          Menampilkan{' '}
-          <strong className="text-foreground font-bold">
+          Ditemukan{' '}
+          <strong className="text-foreground font-semibold tabular-nums">
             {filteredBooks.length}
           </strong>{' '}
-          dari total {initialBooks.length} buku
+          buku{hasActiveFilters ? ` dari total ${initialBooks.length} koleksi` : ' dalam katalog'}
         </p>
       </div>
 
       {/* Grid Koleksi Buku */}
-      {filteredBooks.length > 0 ? (
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-5">
-          {filteredBooks.map((book) => (
-            <BookCard key={book.id} book={book} />
-          ))}
+      {paginatedBooks.length > 0 ? (
+        <div className="space-y-5">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4">
+            {paginatedBooks.map((book) => (
+              <BookCard key={book.id} book={book} />
+            ))}
+          </div>
+
+          <div className="rounded-2xl border border-border overflow-hidden bg-surface">
+            <Pagination
+              currentPage={safePage}
+              totalPages={totalPages}
+              totalItems={filteredBooks.length}
+              pageSize={pageSize}
+              onPageChange={(page) => {
+                setCurrentPage(page);
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              onPageSizeChange={setPageSize}
+              pageSizeOptions={[15, 30, 60]}
+              className="border-t-0"
+            />
+          </div>
         </div>
       ) : (
         <EmptyState
@@ -171,8 +227,9 @@ export function BookCatalogClient({
           description="Coba ubah kata kunci pencarian Anda atau pilih kategori lain."
           action={
             <button
+              type="button"
               onClick={handleResetFilters}
-              className="px-4 py-2 text-xs font-bold rounded-xl bg-primary text-white hover:bg-primary-hover shadow-xs transition-colors cursor-pointer"
+              className="px-4 min-h-11 sm:min-h-10 text-xs font-semibold rounded-xl bg-primary text-white hover:bg-primary-hover shadow-xs transition-colors cursor-pointer"
             >
               Reset Filter
             </button>

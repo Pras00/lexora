@@ -25,10 +25,15 @@ export function SearchInput({
     if (!enableShortcut) return;
 
     const handleKeyDown = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement;
+      const target = e.target as HTMLElement | null;
       if (
+        !target ||
+        e.ctrlKey ||
+        e.metaKey ||
+        e.altKey ||
         target.tagName === 'INPUT' ||
         target.tagName === 'TEXTAREA' ||
+        target.tagName === 'SELECT' ||
         target.isContentEditable
       ) {
         return;
@@ -67,10 +72,10 @@ export function SearchInput({
         onKeyDown={handleInputKeyDown}
         placeholder={placeholder}
         aria-label={placeholder}
-        className="w-full h-10 pl-9 pr-12 text-base sm:text-xs rounded-xl border border-border bg-surface text-foreground placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary transition-colors duration-150 shadow-2xs"
+        className="w-full h-11 sm:h-10 pl-9 pr-12 text-base sm:text-sm rounded-xl border border-border bg-surface text-foreground placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary transition-colors duration-150 shadow-2xs"
       />
 
-      <div className="absolute right-2 flex items-center">
+      <div className="absolute right-1.5 flex items-center">
         {value ? (
           <button
             type="button"
@@ -78,18 +83,18 @@ export function SearchInput({
               onChange('');
               inputRef.current?.focus();
             }}
-            className="p-1.5 rounded-md text-muted hover:text-foreground hover:bg-surface-secondary transition-colors cursor-pointer"
+            className="min-w-8 min-h-8 inline-flex items-center justify-center rounded-lg text-muted hover:text-foreground hover:bg-surface-secondary transition-colors cursor-pointer"
             title="Bersihkan pencarian (Esc)"
             aria-label="Bersihkan pencarian"
           >
-            <X className="w-3.5 h-3.5" aria-hidden="true" />
+            <X className="w-4 h-4" aria-hidden="true" />
           </button>
         ) : (
           enableShortcut && (
             <button
               type="button"
               onClick={() => inputRef.current?.focus()}
-              className="hidden sm:inline-flex items-center justify-center px-1.5 py-0.5 text-xs text-muted font-mono bg-surface-secondary border border-border rounded-md cursor-pointer select-none"
+              className="hidden sm:inline-flex items-center justify-center min-w-6 min-h-6 px-1.5 text-xs text-muted font-mono bg-surface-secondary border border-border rounded-md cursor-pointer select-none"
               title="Tekan tombol '/' untuk mencari cepat"
               aria-label="Fokus ke kolom pencarian"
             >

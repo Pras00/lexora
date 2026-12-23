@@ -15,6 +15,7 @@ import {
   returnItemSchema,
 } from '@/lib/validations/loan.schema';
 import { uuidSchema } from '@/lib/validations/common.schema';
+import { addWibCalendarDaysEndOfDay, diffWibCalendarDays } from '@/lib/utils';
 import type { DamageLevel } from '@/types';
 
 interface PickupPassRow {
@@ -23,6 +24,8 @@ interface PickupPassRow {
   status: string;
   expires_at: string;
   user_id: string;
+  user_status: string;
+  suspended_until: string | null;
   request_number: string;
   user_full_name: string;
 }
@@ -72,15 +75,37 @@ async function syncReturnFines(
   replacementCost: number
 ): Promise<void> {
   if (overdueFine > 0) {
-    await sql`
-      INSERT INTO public.fines (loan_item_id, user_id, type, amount, days_overdue, status, created_at)
-      VALUES (${item.id}, ${item.user_id}, 'overdue', ${overdueFine}, ${daysOverdue}, 'unpaid', now())
-      ON CONFLICT (loan_item_id) WHERE type = 'overdue'
-      DO UPDATE SET
-        amount = EXCLUDED.amount,
-        days_overdue = EXCLUDED.days_overdue
-      WHERE public.fines.status = 'unpaid'
+    const existingOverdue = await queryRows<{
+      id: string;
+      status: string;
+      days_overdue: number | null;
+    }>`
+      SELECT id, status, days_overdue
+      FROM public.fines
+      WHERE loan_item_id = ${item.id} AND type = 'overdue'
+      LIMIT 1
     `;
+    const prev = existingOverdue[0];
+
+    if (prev?.status === 'paid' && daysOverdue > (prev.days_overdue ?? 0)) {
+      const extraDays = daysOverdue - (prev.days_overdue ?? 0);
+      const extraAmount = extraDays * CIRCULATION_RULES.DAILY_FINE_RATE;
+      await sql`
+        UPDATE public.loan_items
+        SET admin_notes = COALESCE(admin_notes || E'\n', '') || ${`Catatan: terdapat selisih keterlambatan ${extraDays} hari (Rp ${extraAmount.toLocaleString('id-ID')}) setelah pelunasan awal.`}
+        WHERE id = ${item.id}
+      `;
+    } else {
+      await sql`
+        INSERT INTO public.fines (loan_item_id, user_id, type, amount, days_overdue, status, created_at)
+        VALUES (${item.id}, ${item.user_id}, 'overdue', ${overdueFine}, ${daysOverdue}, 'unpaid', now())
+        ON CONFLICT (loan_item_id) WHERE type = 'overdue'
+        DO UPDATE SET
+          amount = EXCLUDED.amount,
+          days_overdue = EXCLUDED.days_overdue
+        WHERE public.fines.status = 'unpaid'
+      `;
+    }
   }
 
   if (replacementCost > 0) {
@@ -143,7 +168,16 @@ export async function verifyPickupAndCreateLoan(pickupCode: string) {
 
   try {
     const passRows = await queryRows<PickupPassRow>`
-      SELECT p.id, p.request_id, p.status, p.expires_at, r.user_id, r.request_number, prof.full_name AS user_full_name
+      SELECT
+        p.id,
+        p.request_id,
+        p.status,
+        p.expires_at,
+        r.user_id,
+        r.request_number,
+        prof.full_name AS user_full_name,
+        prof.status AS user_status,
+        prof.suspended_until
       FROM public.pickup_passes p
       JOIN public.loan_requests r ON r.id = p.request_id
       JOIN public.profiles prof ON prof.id = r.user_id
@@ -173,6 +207,37 @@ export async function verifyPickupAndCreateLoan(pickupCode: string) {
       };
     }
 
+    // Re-check status anggota & item approved sebelum menyerahkan buku fisik
+    if (pass.user_status === 'blocked') {
+      return {
+        success: false,
+        error: 'Akun peminjam sedang diblokir. Penyerahan buku tidak dapat diproses.',
+      };
+    }
+    if (
+      pass.user_status === 'suspended' &&
+      pass.suspended_until &&
+      new Date(pass.suspended_until) > new Date()
+    ) {
+      return {
+        success: false,
+        error: 'Akun peminjam sedang ditangguhkan akibat no-show. Harap periksa status anggota.',
+      };
+    }
+
+    const approvedCountRows = await queryRows<{ cnt: string | number }>`
+      SELECT COUNT(*) AS cnt
+      FROM public.loan_request_items
+      WHERE request_id = ${pass.request_id}
+        AND status = 'approved'
+    `;
+    if (Number(approvedCountRows[0]?.cnt ?? 0) === 0) {
+      return {
+        success: false,
+        error: 'Tidak ada item buku berstatus disetujui pada pengajuan ini.',
+      };
+    }
+
     // Klaim pass secara atomik agar scan ganda tidak membuat dua loan
     const claimedPass = await queryRows<{ id: string }>`
       UPDATE public.pickup_passes
@@ -198,8 +263,9 @@ export async function verifyPickupAndCreateLoan(pickupCode: string) {
 
       const newLoan = loanRows[0];
       createdLoanId = newLoan.id;
-      const dueDate = new Date(
-        Date.now() + CIRCULATION_RULES.LOAN_DURATION_DAYS * 24 * 60 * 60 * 1000
+      const dueDate = addWibCalendarDaysEndOfDay(
+        new Date(),
+        CIRCULATION_RULES.LOAN_DURATION_DAYS
       );
 
       // Batch insert semua item yang disetujui dalam 1 query SQL (tanpa await dalam loop)
@@ -465,29 +531,19 @@ export async function extendLoanItem(itemId: string) {
       };
     }
 
-    if (new Date(item.due_date) < new Date()) {
+    if (diffWibCalendarDays(item.due_date, new Date()) < 0) {
       return {
         success: false,
         error: 'Buku yang sudah melewati batas waktu tidak dapat diperpanjang secara mandiri. Harap kembalikan ke loket.',
       };
     }
 
-    const waitlist = await queryRows<{ id: string }>`
-      SELECT id FROM public.waitlist
-      WHERE book_id = ${item.book_id} AND status = 'waiting'
-      LIMIT 1
-    `;
-
-    if (waitlist.length > 0) {
-      return {
-        success: false,
-        error: 'Perpanjangan tidak dapat dilakukan karena terdapat anggota lain dalam antrean buku ini.',
-      };
-    }
+    // Catatan: Pengecekan antrean waitlist dinonaktifkan sementara hingga UI waitlist tersedia.
 
     const oldDue = new Date(item.due_date);
-    const newDue = new Date(
-      oldDue.getTime() + CIRCULATION_RULES.EXTENSION_DAYS * 24 * 60 * 60 * 1000
+    const newDue = addWibCalendarDaysEndOfDay(
+      oldDue,
+      CIRCULATION_RULES.EXTENSION_DAYS
     );
 
     const updated = await queryRows<{ id: string }>`

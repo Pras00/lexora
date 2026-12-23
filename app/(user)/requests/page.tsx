@@ -6,6 +6,7 @@ import { getCurrentUser } from '@/lib/auth';
 import { queryRows } from '@/lib/db/neon';
 import { processExpiredRequests } from '@/lib/services/request-expiry';
 import { PageHeader } from '@/components/shared/PageHeader';
+import { AlertBanner } from '@/components/shared/AlertBanner';
 import type { LoanRequestWithDetails } from '@/types';
 import { RequestsClient } from './RequestsClient';
 
@@ -14,18 +15,29 @@ export const metadata: Metadata = {
 };
 
 export default async function RequestsPage() {
+  const { user, profile } = await getCurrentUser();
   let requests: LoanRequestWithDetails[] = [];
   let activeLoansCount = 0;
+  let dbError = false;
 
   try {
-    const { user } = await getCurrentUser();
-
-    if (user && process.env.DATABASE_URL) {
-      await processExpiredRequests();
+    if (!user || !process.env.DATABASE_URL) {
+      dbError = !process.env.DATABASE_URL;
+    } else {
+      await processExpiredRequests(user.id);
 
       const [data, loansCountRes] = await Promise.all([
         queryRows<LoanRequestWithDetails>`
-          SELECT lr.*,
+          SELECT
+            lr.id,
+            lr.request_number,
+            lr.user_id,
+            lr.status,
+            lr.requested_at,
+            lr.processed_at,
+            lr.expires_at,
+            lr.pickup_deadline,
+            lr.created_at,
             (
               SELECT json_agg(
                 json_build_object(
@@ -41,7 +53,10 @@ export default async function RequestsPage() {
                     'publisher', b.publisher,
                     'isbn', b.isbn,
                     'price', b.price,
-                    'category', json_build_object('name', c.name, 'slug', c.slug)
+                    'category', CASE
+                      WHEN c.id IS NOT NULL THEN json_build_object('name', c.name, 'slug', c.slug)
+                      ELSE NULL
+                    END
                   )
                 )
               )
@@ -51,25 +66,17 @@ export default async function RequestsPage() {
               WHERE lri.request_id = lr.id
             ) AS items,
             (
-              SELECT row_to_json(pp.*)
+              SELECT json_build_object(
+                'id', pp.id,
+                'pickup_code', pp.pickup_code,
+                'status', pp.status,
+                'expires_at', pp.expires_at,
+                'used_at', pp.used_at
+              )
               FROM public.pickup_passes pp
               WHERE pp.request_id = lr.id
               LIMIT 1
-            ) AS pass,
-            (
-              SELECT json_build_object(
-                'id', p.id,
-                'email', p.email,
-                'role', p.role,
-                'full_name', p.full_name,
-                'phone', p.phone,
-                'member_number', p.member_number,
-                'status', p.status
-              )
-              FROM public.profiles p
-              WHERE p.id = lr.user_id
-              LIMIT 1
-            ) AS "user"
+            ) AS pass
           FROM public.loan_requests lr
           WHERE lr.user_id = ${user.id}
           ORDER BY lr.created_at DESC
@@ -89,7 +96,12 @@ export default async function RequestsPage() {
     }
   } catch (err) {
     console.warn('[Lexora] Error fetching requests from NeonDB:', err);
+    dbError = true;
   }
+
+  const isSuspended =
+    profile?.status === 'suspended' &&
+    (!profile.suspended_until || new Date(profile.suspended_until) > new Date());
 
   return (
     <div className="space-y-6">
@@ -99,26 +111,42 @@ export default async function RequestsPage() {
         action={
           <Link
             href="/catalog"
-            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold rounded-xl bg-primary hover:bg-primary-hover text-white shadow-xs transition-all active:scale-95"
+            className="inline-flex items-center justify-center gap-1.5 px-4 min-h-11 sm:min-h-10 text-sm font-semibold rounded-xl bg-primary hover:bg-primary-hover text-white shadow-xs transition-colors"
           >
-            <BookOpen className="w-4 h-4" />
+            <BookOpen className="w-4 h-4" aria-hidden="true" />
             <span>Ajukan Buku Baru</span>
           </Link>
         }
       />
 
-      <Suspense
-        fallback={
-          <div className="h-40 flex items-center justify-center text-xs text-muted">
-            Memuat pengajuan...
-          </div>
-        }
-      >
-        <RequestsClient
-          initialRequests={requests}
-          activeLoansCount={activeLoansCount}
+      {dbError && (
+        <AlertBanner
+          type="error"
+          message="Daftar pengajuan sedang tidak dapat dimuat dari server database. Silakan muat ulang halaman beberapa saat lagi."
         />
-      </Suspense>
+      )}
+
+      {isSuspended && (
+        <AlertBanner
+          type="warning"
+          message="Akun Anda sedang dalam masa penangguhan sementara karena riwayat tidak mengambil buku (no-show). Pengajuan baru dinonaktifkan hingga masa penangguhan berakhir."
+        />
+      )}
+
+      {!dbError && (
+        <Suspense
+          fallback={
+            <div className="h-40 flex items-center justify-center text-sm text-muted">
+              Memuat pengajuan...
+            </div>
+          }
+        >
+          <RequestsClient
+            initialRequests={requests}
+            activeLoansCount={activeLoansCount}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }

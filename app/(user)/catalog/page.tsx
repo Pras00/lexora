@@ -16,6 +16,8 @@ interface CatalogPageProps {
     q?: string | string[];
     cat?: string | string[];
     category?: string | string[];
+    avail?: string | string[];
+    page?: string | string[];
   }>;
 }
 
@@ -41,6 +43,14 @@ export default async function CatalogPage({
     resolvedParams.cat ?? resolvedParams.category,
     'all'
   );
+  const initialOnlyAvailable =
+    normalizeQueryParam(resolvedParams.avail, '') === '1';
+  const parsedPage = Number.parseInt(
+    normalizeQueryParam(resolvedParams.page, '1'),
+    10
+  );
+  const initialPage =
+    Number.isFinite(parsedPage) && parsedPage > 0 ? parsedPage : 1;
 
   try {
     if (process.env.DATABASE_URL) {
@@ -60,22 +70,21 @@ export default async function CatalogPage({
             b.total_stock,
             b.available_stock,
             b.status,
-            b.created_at,
-            b.updated_at,
-            json_build_object(
-              'id', c.id,
-              'name', c.name,
-              'slug', c.slug,
-              'description', c.description,
-              'created_at', c.created_at
-            ) AS category
+            CASE
+              WHEN c.id IS NOT NULL THEN json_build_object(
+                'id', c.id,
+                'name', c.name,
+                'slug', c.slug
+              )
+              ELSE NULL
+            END AS category
           FROM public.books b
           LEFT JOIN public.categories c ON b.category_id = c.id
           WHERE b.status = 'active'
           ORDER BY b.created_at DESC
         `,
         queryRows<Category>`
-          SELECT id, name, slug, description, created_at
+          SELECT id, name, slug
           FROM public.categories
           ORDER BY name ASC
         `,
@@ -110,6 +119,8 @@ export default async function CatalogPage({
         categories={categories}
         initialQuery={initialQuery}
         initialCategory={initialCategory}
+        initialOnlyAvailable={initialOnlyAvailable}
+        initialPage={initialPage}
       />
     </div>
   );

@@ -20,19 +20,19 @@ export function TopBar({
   user,
   title,
 }: Readonly<TopBarProps>) {
-  const isMember = user?.profile?.role !== 'admin';
+  const isMember = user?.profile?.role === 'member';
 
   return (
-    <header className="sticky top-0 z-40 flex items-center justify-between h-16 px-5 md:px-6 bg-surface/80 backdrop-blur-md border-b border-border transition-colors">
-      <div className="flex items-center gap-3">
+    <header className="sticky top-0 z-40 flex items-center justify-between h-16 px-4 sm:px-6 bg-surface/85 backdrop-blur-md border-b border-border transition-colors">
+      <div className="flex items-center gap-2 min-w-0">
         {onToggleMobileSidebar && (
           <button
             type="button"
             onClick={onToggleMobileSidebar}
-            className="md:hidden h-11 w-11 -ml-2 inline-flex items-center justify-center rounded-xl text-foreground hover:text-primary transition-colors cursor-pointer"
+            className="lg:hidden h-11 w-11 -ml-2 inline-flex items-center justify-center rounded-xl text-foreground hover:text-primary hover:bg-surface-secondary/70 transition-colors cursor-pointer shrink-0"
             aria-label="Buka menu navigasi"
           >
-            <Menu className="w-5 h-5" />
+            <Menu className="w-5 h-5" aria-hidden="true" />
           </button>
         )}
         {title && (
@@ -42,10 +42,10 @@ export function TopBar({
         )}
       </div>
 
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-2 shrink-0">
         {isMember && <CartButton />}
-        <ThemeToggle className="w-11 h-11 md:w-9 md:h-9" />
-        <div className="w-px h-5 bg-border mx-0.5" />
+        <ThemeToggle className="w-11 h-11 lg:w-9 lg:h-9" />
+        <div className="w-px h-5 bg-border mx-0.5" aria-hidden="true" />
         {user && <UserMenu user={user} />}
       </div>
     </header>

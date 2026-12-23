@@ -23,6 +23,10 @@ export const updateProfileSchema = z.object({
     .string()
     .trim()
     .max(25, 'Nomor telepon terlalu panjang')
+    .refine(
+      (val) => !val || /^[+\d][\d\s\-()]{6,24}$/.test(val),
+      'Format nomor telepon tidak valid'
+    )
     .optional()
     .or(z.literal('')),
 });

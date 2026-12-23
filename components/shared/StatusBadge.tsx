@@ -139,10 +139,10 @@ export function StatusBadge({
   size = 'sm',
 }: Readonly<StatusBadgeProps>) {
   const config = statusConfig[status.toLowerCase()] || {
-    label: status,
-    bg: 'bg-slate-100 dark:bg-slate-800',
-    text: 'text-slate-700 dark:text-slate-300',
-    dot: 'bg-slate-500',
+    label: status.replaceAll('_', ' '),
+    bg: 'bg-surface-secondary',
+    text: 'text-foreground',
+    dot: 'bg-muted',
   };
 
   return (

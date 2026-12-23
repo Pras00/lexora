@@ -33,7 +33,7 @@ EXCEPTION
 END $$;
 
 DO $$ BEGIN
-    CREATE TYPE request_item_status AS ENUM ('pending', 'approved', 'rejected');
+    CREATE TYPE request_item_status AS ENUM ('pending', 'approved', 'rejected', 'expired', 'cancelled');
 EXCEPTION
     WHEN duplicate_object THEN null;
 END $$;

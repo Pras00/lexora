@@ -2,28 +2,28 @@
 
 import { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
-import Image from 'next/image';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   ChevronDown,
   Clock,
-  AlertCircle,
   BookOpen,
   ClipboardList,
-  CheckCircle2,
   XCircle,
-  MapPin,
   ShieldCheck,
-  Plus,
+  AlertCircle,
 } from 'lucide-react';
 import { LoanRequestWithDetails, BookWithCategory } from '@/types';
 import { StatusBadge } from '@/components/shared/StatusBadge';
+import { FilterTabs, type FilterTabOption } from '@/components/shared/FilterTabs';
+import { AlertBanner } from '@/components/shared/AlertBanner';
+import { BookCover } from '@/components/shared/BookCover';
 import { PickupPass } from '@/components/requests/PickupPass';
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
 import { EmptyState } from '@/components/shared/EmptyState';
 import { CIRCULATION_RULES } from '@/lib/constants/circulation';
 import { formatDate, formatDateTime } from '@/lib/utils';
+import { useMounted } from '@/lib/hooks/use-mounted';
 import { cancelLoanRequest } from '@/app/actions/requests';
 
 interface RequestsClientProps {
@@ -39,17 +39,23 @@ export function RequestsClient({
 }: Readonly<RequestsClientProps>) {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const mounted = useMounted();
   const openId = searchParams.get('openId') || searchParams.get('id');
 
   const [activeTab, setActiveTab] = useState<FilterTab>('all');
   const [expandedIds, setExpandedIds] = useState<Set<string>>(() => {
-    return openId && initialRequests.some((r) => r.id === openId) ? new Set([openId]) : new Set();
+    return openId && initialRequests.some((r) => r.id === openId)
+      ? new Set([openId])
+      : new Set();
   });
-  const [cancellingRequest, setCancellingRequest] = useState<LoanRequestWithDetails | null>(null);
+  const [cancellingRequest, setCancellingRequest] =
+    useState<LoanRequestWithDetails | null>(null);
   const [isCancelling, setIsCancelling] = useState(false);
-  const [actionMessage, setActionMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [actionMessage, setActionMessage] = useState<{
+    type: 'success' | 'error';
+    text: string;
+  } | null>(null);
 
-  // Auto-expand request jika diarahkan dengan query ?openId=... (misal sesaat setelah submit pengajuan baru)
   useEffect(() => {
     if (!openId) return;
     const timer = setTimeout(() => {
@@ -68,16 +74,12 @@ export function RequestsClient({
   const toggleExpand = (id: string) => {
     setExpandedIds((prev) => {
       const next = new Set(prev);
-      if (next.has(id)) {
-        next.delete(id);
-      } else {
-        next.add(id);
-      }
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
       return next;
     });
   };
 
-  // Kalkulasi statistik kuota & tab filter
   const pendingRequests = useMemo(
     () => initialRequests.filter((r) => r.status === 'pending'),
     [initialRequests]
@@ -89,9 +91,26 @@ export function RequestsClient({
   const historyRequests = useMemo(
     () =>
       initialRequests.filter((r) =>
-        ['completed', 'rejected', 'cancelled', 'expired', 'not_picked_up'].includes(r.status)
+        ['completed', 'rejected', 'cancelled', 'expired', 'not_picked_up'].includes(
+          r.status
+        )
       ),
     [initialRequests]
+  );
+
+  const tabOptions: readonly FilterTabOption<FilterTab>[] = useMemo(
+    () => [
+      { value: 'all', label: 'Semua Pengajuan', count: initialRequests.length },
+      { value: 'pending', label: 'Menunggu', count: pendingRequests.length },
+      { value: 'approved', label: 'Siap Diambil', count: approvedRequests.length },
+      { value: 'history', label: 'Riwayat', count: historyRequests.length },
+    ],
+    [
+      initialRequests.length,
+      pendingRequests.length,
+      approvedRequests.length,
+      historyRequests.length,
+    ]
   );
 
   const activeHeldBooks = useMemo(() => {
@@ -108,14 +127,20 @@ export function RequestsClient({
 
   const maxQuota = CIRCULATION_RULES.MAX_ACTIVE_BOOKS;
   const remainingQuota = Math.max(0, maxQuota - activeHeldBooks);
+  const quotaPct = Math.min(100, Math.round((activeHeldBooks / maxQuota) * 100));
 
-  // Filter daftar pengajuan berdasarkan tab terpilih
   const filteredRequests = useMemo(() => {
     if (activeTab === 'pending') return pendingRequests;
     if (activeTab === 'approved') return approvedRequests;
     if (activeTab === 'history') return historyRequests;
     return initialRequests;
-  }, [activeTab, initialRequests, pendingRequests, approvedRequests, historyRequests]);
+  }, [
+    activeTab,
+    initialRequests,
+    pendingRequests,
+    approvedRequests,
+    historyRequests,
+  ]);
 
   const handleCancelRequest = async () => {
     if (!cancellingRequest) return;
@@ -129,18 +154,19 @@ export function RequestsClient({
           type: 'error',
           text: res.error || 'Gagal membatalkan pengajuan.',
         });
-        setIsCancelling(false);
+        setCancellingRequest(null);
         return;
       }
 
+      const reqNum = cancellingRequest.request_number;
       setCancellingRequest(null);
       setActionMessage({
         type: 'success',
-        text: `Pengajuan ${cancellingRequest.request_number} berhasil dibatalkan.`,
+        text: `Pengajuan ${reqNum} berhasil dibatalkan.`,
       });
       router.refresh();
-    } catch (err: unknown) {
-      console.error('Error cancelling loan request:', err);
+    } catch {
+      setCancellingRequest(null);
       setActionMessage({
         type: 'error',
         text: 'Terjadi kesalahan sistem saat membatalkan pengajuan.',
@@ -155,194 +181,133 @@ export function RequestsClient({
       <EmptyState
         icon={ClipboardList}
         title="Belum Ada Pengajuan Peminjaman"
-        description="Anda belum memiliki riwayat pengajuan peminjaman buku fisik. Pilih koleksi favorit Anda dari katalog sekarang."
-        action={
-          <Link
-            href="/catalog"
-            className="inline-flex items-center gap-2 px-5 py-2.5 text-xs font-bold rounded-xl bg-primary hover:bg-primary-hover text-white shadow-xs transition-all active:scale-95"
-          >
-            <BookOpen className="w-4 h-4" />
-            <span>Jelajahi Katalog Buku</span>
-          </Link>
-        }
+        description="Anda belum memiliki riwayat pengajuan peminjaman buku fisik. Pilih koleksi favorit Anda dari katalog."
       />
     );
   }
 
   return (
     <div className="space-y-6">
-      {/* ── Tab Filter Status Pengajuan ── */}
-      <div className="flex flex-wrap items-center gap-2 pb-1">
-        <button
-          type="button"
-          onClick={() => setActiveTab('all')}
-          className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
-            activeTab === 'all'
-              ? 'bg-primary text-white shadow-2xs'
-              : 'bg-surface border border-border text-muted hover:text-foreground hover:bg-surface-secondary'
-          }`}
-        >
-          Semua Koleksi ({initialRequests.length})
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab('pending')}
-          className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
-            activeTab === 'pending'
-              ? 'bg-amber-600 text-white shadow-2xs'
-              : 'bg-surface border border-border text-muted hover:text-foreground hover:bg-surface-secondary'
-          }`}
-        >
-          <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
-          <span>Menunggu Verifikasi ({pendingRequests.length})</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab('approved')}
-          className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
-            activeTab === 'approved'
-              ? 'bg-emerald-600 text-white shadow-2xs'
-              : 'bg-surface border border-border text-muted hover:text-foreground hover:bg-surface-secondary'
-          }`}
-        >
-          <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-          <span>Siap Diambil di Loket ({approvedRequests.length})</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab('history')}
-          className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
-            activeTab === 'history'
-              ? 'bg-slate-700 text-white shadow-2xs'
-              : 'bg-surface border border-border text-muted hover:text-foreground hover:bg-surface-secondary'
-          }`}
-        >
-          Riwayat Selesai & Batal ({historyRequests.length})
-        </button>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <FilterTabs
+          options={tabOptions}
+          value={activeTab}
+          onChange={setActiveTab}
+        />
       </div>
 
       {actionMessage && (
-        <div
-          className={`p-4 rounded-2xl border flex items-start gap-3 text-xs md:text-sm ${
-            actionMessage.type === 'success'
-              ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-900/50 text-emerald-700 dark:text-emerald-300'
-              : 'bg-red-50 dark:bg-red-950/40 border-red-200 dark:border-red-900/50 text-red-600 dark:text-red-400'
-          }`}
-        >
-          {actionMessage.type === 'success' ? (
-            <CheckCircle2 className="w-5 h-5 shrink-0 mt-0.5 text-emerald-600 dark:text-emerald-400" />
-          ) : (
-            <AlertCircle className="w-5 h-5 shrink-0 mt-0.5 text-red-600 dark:text-red-400" />
-          )}
-          <span>{actionMessage.text}</span>
-        </div>
+        <AlertBanner type={actionMessage.type} message={actionMessage.text} />
       )}
 
-      {/* ── Grid 2-Kolom Seimbang (8 : 4 di Desktop) ── */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-        {/* ── Kolom Kiri: Daftar Kartu Pengajuan Accordion (8 Kolom) ── */}
-        <div className="lg:col-span-8 space-y-4">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        {/* ── Daftar Pengajuan (8 Kolom) ── */}
+        <section aria-labelledby="requests-list-heading" className="lg:col-span-8 space-y-4">
+          <h2 id="requests-list-heading" className="sr-only">
+            Daftar Pengajuan Peminjaman
+          </h2>
+
           {filteredRequests.length > 0 ? (
             <div className="space-y-4">
               {filteredRequests.map((req) => {
                 const isExpanded = expandedIds.has(req.id);
-                const canCancel = req.status === 'pending' || req.status === 'approved';
-                const totalBooks = req.items?.length || 0;
+                const canCancel =
+                  req.status === 'pending' || req.status === 'approved';
                 const bookItems = req.items || [];
+                const totalBooks = bookItems.length;
+                const firstBookTitle = bookItems[0]?.book?.title;
+                const isPickupActive =
+                  req.status === 'approved' &&
+                  Boolean(req.pickup_deadline) &&
+                  (mounted
+                    ? new Date(req.pickup_deadline as string) > new Date()
+                    : true);
 
                 return (
-                  <div
+                  <article
                     key={req.id}
-                    className={`rounded-2xl border transition-all duration-200 bg-surface shadow-xs overflow-hidden ${
+                    className={`rounded-2xl border transition-colors bg-surface shadow-xs overflow-hidden ${
                       isExpanded
-                        ? 'border-primary/50 shadow-sm ring-1 ring-primary/20'
-                        : 'border-border hover:border-indigo-200 dark:hover:border-indigo-900/60'
+                        ? 'border-primary/50 ring-1 ring-primary/15'
+                        : 'border-border hover:border-primary/30 dark:hover:border-indigo-400/40'
                     }`}
                   >
-                    {/* Header Kartu (Klik untuk Expand/Collapse) */}
                     <button
                       type="button"
                       onClick={() => toggleExpand(req.id)}
                       aria-expanded={isExpanded}
-                      className="w-full text-left p-5 sm:p-6 cursor-pointer select-none transition-colors hover:bg-surface-secondary/40 space-y-3 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+                      className="w-full text-left p-4 sm:p-5 cursor-pointer select-none transition-colors hover:bg-surface-secondary/40 space-y-3 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
                     >
-                      {/* Top Row: Preview Sampul Mini + Nomor Pengajuan & Status */}
-                      <div className="flex items-center justify-between gap-3">
-                        <div className="flex items-center gap-3.5">
-                          {/* Mini Stacked Covers (Visual Preview Buku) */}
-                          <div className="flex items-center -space-x-4 shrink-0">
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div className="flex items-start sm:items-center gap-3.5 min-w-0">
+                          <div className="flex items-center -space-x-3 shrink-0">
                             {bookItems.slice(0, 3).map((item, idx) => (
                               <div
                                 key={item.id}
                                 style={{ zIndex: 10 - idx }}
-                                className="relative w-8 sm:w-9 h-11 sm:h-12 rounded-md overflow-hidden bg-surface-secondary border-2 border-surface shadow-xs shrink-0"
+                                className="w-9 aspect-2/3 rounded-md overflow-hidden border-2 border-surface shadow-xs shrink-0"
                               >
-                                {item.book?.cover_url ? (
-                                  <Image
-                                    src={item.book.cover_url}
-                                    alt={item.book.title}
-                                    fill
-                                    sizes="36px"
-                                    className="object-cover"
-                                  />
-                                ) : (
-                                  <div className="flex items-center justify-center h-full text-slate-400">
-                                    <BookOpen className="w-3.5 h-3.5 opacity-40" />
-                                  </div>
-                                )}
-                                <div className="absolute inset-y-0 left-0 w-1.5 bg-linear-to-r from-black/40 via-white/10 to-transparent pointer-events-none" />
+                                <BookCover
+                                  src={item.book?.cover_url}
+                                  alt={item.book?.title ?? 'Sampul buku'}
+                                  sizes="36px"
+                                  className="w-full h-full"
+                                  iconClassName="w-3.5 h-3.5"
+                                />
                               </div>
                             ))}
                           </div>
 
-                          <div>
+                          <div className="min-w-0 flex-1">
                             <div className="flex flex-wrap items-center gap-2">
-                              <span className="font-mono font-extrabold text-sm sm:text-base text-foreground tracking-tight">
+                              <span className="font-mono font-bold text-sm text-foreground tracking-tight tabular-nums">
                                 {req.request_number}
                               </span>
                               <StatusBadge status={req.status} />
                             </div>
-
-                            <p className="text-xs text-muted font-medium mt-0.5">
-                              Diajukan: {formatDate(req.requested_at)} • {totalBooks} koleksi buku
+                            {firstBookTitle && (
+                              <p className="text-sm font-medium text-foreground truncate mt-1">
+                                {firstBookTitle}
+                                {totalBooks > 1 ? ` (+${totalBooks - 1} buku)` : ''}
+                              </p>
+                            )}
+                            <p className="text-xs text-muted mt-0.5 tabular-nums">
+                              Diajukan {formatDate(req.requested_at)} · {totalBooks}{' '}
+                              buku
                             </p>
                           </div>
                         </div>
 
-                        {/* Tombol Toggle Rincian */}
-                        <div className="shrink-0">
+                        <div className="shrink-0 self-end sm:self-center">
                           <span
-                            className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-xl border transition-all ${
+                            className={`inline-flex items-center gap-1.5 px-3 min-h-10 sm:min-h-9 text-xs font-semibold rounded-xl border transition-colors ${
                               isExpanded
-                                ? 'bg-primary text-white border-primary shadow-2xs'
-                                : 'border-border bg-surface-secondary/70 text-foreground hover:bg-surface-secondary'
+                                ? 'bg-primary text-white border-primary'
+                                : 'border-border bg-surface-secondary/70 text-foreground'
                             }`}
                           >
-                            <span>{isExpanded ? 'Tutup Rincian' : 'Lihat Rincian'}</span>
+                            <span>{isExpanded ? 'Tutup' : 'Rincian'}</span>
                             <motion.span
                               animate={{ rotate: isExpanded ? 180 : 0 }}
-                              transition={{ duration: 0.25, ease: 'easeInOut' }}
+                              transition={{ duration: 0.2, ease: 'easeInOut' }}
                               className="inline-flex shrink-0"
                             >
-                              <ChevronDown className="w-3.5 h-3.5" />
+                              <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" />
                             </motion.span>
                           </span>
                         </div>
                       </div>
 
-                      {/* Batas Ambil di Loket Banner (Jika Approved) */}
-                      {req.pickup_deadline && req.status === 'approved' && (
-                        <div className="flex items-center gap-2 p-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900/40 text-xs text-emerald-700 dark:text-emerald-300 font-semibold">
-                          <Clock className="w-3.5 h-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
-                          <span>Batas Ambil di Loket: {formatDateTime(req.pickup_deadline)}</span>
+                      {isPickupActive && req.pickup_deadline && (
+                        <div className="flex items-center gap-2 px-3 py-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900/40 text-xs text-emerald-700 dark:text-emerald-300 font-semibold">
+                          <Clock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                          <span>
+                            Batas Ambil di Loket: {formatDateTime(req.pickup_deadline)} WIB
+                          </span>
                         </div>
                       )}
                     </button>
 
-                    {/* ── Isi Rincian Dropdown (Accordion Body) ── */}
                     <AnimatePresence initial={false}>
                       {isExpanded && (
                         <motion.div
@@ -352,43 +317,35 @@ export function RequestsClient({
                             height: 'auto',
                             opacity: 1,
                             transition: {
-                              height: { duration: 0.28, ease: 'easeInOut' },
-                              opacity: { duration: 0.2, delay: 0.05 },
+                              height: { duration: 0.24, ease: 'easeInOut' },
+                              opacity: { duration: 0.18, delay: 0.04 },
                             },
                           }}
                           exit={{
                             height: 0,
                             opacity: 0,
                             transition: {
-                              height: { duration: 0.22, ease: 'easeInOut' },
-                              opacity: { duration: 0.15 },
+                              height: { duration: 0.2, ease: 'easeInOut' },
+                              opacity: { duration: 0.12 },
                             },
                           }}
-                          className="overflow-hidden border-t border-border bg-surface-secondary/20"
+                          className="overflow-hidden border-t border-border bg-surface-secondary/25"
                         >
-                          <div className="p-5 sm:p-6 space-y-5">
-                            {/* Bilah Status & Batas Waktu */}
-                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-border/80">
-                              <div className="space-y-1">
-                                <span className="text-xs font-semibold text-muted uppercase tracking-wider block">
-                                  Status Sirkulasi Pengajuan
-                                </span>
-                                <div className="flex items-center gap-2">
-                                  <StatusBadge status={req.status} size="md" />
-                                </div>
-                              </div>
-
-                              <div className="flex flex-wrap items-center gap-3">
-                                {req.expires_at && req.status === 'pending' && (
-                                  <div className="text-left sm:text-right">
-                                    <span className="text-xs text-muted flex items-center gap-1">
-                                      <Clock className="w-3.5 h-3.5 text-amber-500" />
-                                      Kedaluwarsa Otomatis:
-                                    </span>
-                                    <span className="text-xs font-bold text-foreground block mt-0.5">
-                                      {formatDateTime(req.expires_at)}
+                          <div className="p-4 sm:p-5 space-y-5">
+                            {(canCancel || (req.expires_at && req.status === 'pending')) && (
+                              <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-border/80">
+                                {req.expires_at && req.status === 'pending' ? (
+                                  <div className="flex items-center gap-1.5 text-xs text-muted">
+                                    <Clock className="w-3.5 h-3.5 text-amber-500 shrink-0" aria-hidden="true" />
+                                    <span>
+                                      Kedaluwarsa otomatis:{' '}
+                                      <strong className="text-foreground font-semibold">
+                                        {formatDateTime(req.expires_at)} WIB
+                                      </strong>
                                     </span>
                                   </div>
+                                ) : (
+                                  <span />
                                 )}
 
                                 {canCancel && (
@@ -398,93 +355,107 @@ export function RequestsClient({
                                       e.stopPropagation();
                                       setCancellingRequest(req);
                                     }}
-                                    className="px-3.5 py-2 text-xs font-semibold rounded-xl border border-rose-200 dark:border-rose-900/60 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-all cursor-pointer"
+                                    className="px-3.5 min-h-10 sm:min-h-9 text-xs font-semibold rounded-xl border border-rose-200 dark:border-rose-900/60 text-rose-700 dark:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors cursor-pointer"
                                   >
                                     Batalkan Pengajuan
                                   </button>
                                 )}
                               </div>
-                            </div>
-
-                            {/* Tiket QR Pickup Pass (Jika Disetujui Pustakawan) */}
-                            {req.status === 'approved' && req.pass && (
-                              <div className="pt-1">
-                                <PickupPass pass={req.pass} requestNumber={req.request_number} />
-                              </div>
                             )}
 
-                            {/* Daftar Koleksi Buku Dalam Pengajuan */}
-                            <div className="space-y-3">
-                              <h4 className="text-xs sm:text-sm font-bold text-foreground flex items-center gap-1.5">
-                                <BookOpen className="w-4 h-4 text-primary" />
-                                <span>Koleksi Buku yang Diajukan ({totalBooks} buku)</span>
-                              </h4>
+                            {req.status === 'approved' && req.pass && (
+                              <PickupPass
+                                pass={req.pass}
+                                requestNumber={req.request_number}
+                              />
+                            )}
 
-                              <div className="space-y-3">
+                            <div className="space-y-3">
+                              <h3 className="text-sm font-bold text-foreground flex items-center gap-1.5">
+                                <BookOpen
+                                  className="w-4 h-4 text-primary dark:text-indigo-300"
+                                  aria-hidden="true"
+                                />
+                                <span>Koleksi dalam Pengajuan ({totalBooks} buku)</span>
+                              </h3>
+
+                              <div className="space-y-2.5">
                                 {bookItems.map((item) => {
-                                  const bookWithCategory = item.book as unknown as BookWithCategory;
-                                  const categoryName =
-                                    bookWithCategory.category?.name || 'Koleksi Perpustakaan';
+                                  const bookWithCat =
+                                    item.book as unknown as BookWithCategory;
+                                  const categoryName = bookWithCat.category?.name;
+                                  const itemDisplayStatus =
+                                    item.status === 'rejected' &&
+                                    (req.status === 'expired' ||
+                                      req.status === 'not_picked_up')
+                                      ? 'expired'
+                                      : item.status === 'rejected' &&
+                                          req.status === 'cancelled'
+                                        ? 'cancelled'
+                                        : item.status;
 
                                   return (
                                     <div
                                       key={item.id}
-                                      className="flex items-center gap-4 p-4 rounded-2xl border border-border bg-surface shadow-2xs hover:border-border-strong transition-all"
+                                      className="flex flex-col sm:flex-row sm:items-center gap-3.5 p-3.5 rounded-xl border border-border bg-surface"
                                     >
-                                      {/* Sampul Buku Proporsi Fisik */}
-                                      <div className="relative w-14 sm:w-16 h-20 sm:h-22 rounded-xl overflow-hidden bg-surface-secondary shadow-xs border border-border/80 shrink-0">
-                                        {item.book?.cover_url ? (
-                                          <Image
-                                            src={item.book.cover_url}
-                                            alt={item.book.title}
-                                            fill
-                                            sizes="64px"
-                                            className="object-cover"
+                                      <div className="flex items-start sm:items-center gap-3.5 min-w-0 flex-1">
+                                        <Link
+                                          href={`/catalog/${item.book?.id}`}
+                                          className="w-12 aspect-2/3 rounded-lg overflow-hidden border border-border shrink-0"
+                                          tabIndex={-1}
+                                          aria-hidden="true"
+                                        >
+                                          <BookCover
+                                            src={item.book?.cover_url}
+                                            alt={item.book?.title ?? 'Sampul buku'}
+                                            sizes="48px"
+                                            className="w-full h-full"
+                                            iconClassName="w-4 h-4"
                                           />
-                                        ) : (
-                                          <div className="flex items-center justify-center h-full text-slate-400">
-                                            <BookOpen className="w-6 h-6 opacity-40" />
-                                          </div>
-                                        )}
-                                        {/* Spine shadow realistis */}
-                                        <div className="absolute inset-y-0 left-0 w-2.5 bg-linear-to-r from-black/40 via-white/10 to-transparent pointer-events-none" />
-                                      </div>
+                                        </Link>
 
-                                      {/* Detail Metadata Buku */}
-                                      <div className="flex-1 min-w-0 pr-1">
-                                        <div className="flex flex-wrap items-center gap-2 mb-1">
-                                          <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-surface-secondary text-muted border border-border/70">
-                                            {categoryName}
-                                          </span>
+                                        <div className="min-w-0 flex-1">
+                                          {categoryName && (
+                                            <span className="inline-block text-xs font-medium text-muted mb-0.5">
+                                              {categoryName}
+                                            </span>
+                                          )}
+                                          <h4 className="font-semibold text-sm text-foreground line-clamp-2 sm:truncate">
+                                            <Link
+                                              href={`/catalog/${item.book?.id}`}
+                                              className="hover:text-primary dark:hover:text-indigo-300 transition-colors"
+                                            >
+                                              {item.book?.title}
+                                            </Link>
+                                          </h4>
+                                          <p className="text-xs text-muted mt-0.5 truncate">
+                                            {item.book?.author}
+                                            {item.book?.published_year
+                                              ? ` · ${item.book.published_year}`
+                                              : ''}
+                                          </p>
+                                          {item.rejection_reason && (
+                                            <p
+                                              className={`text-xs mt-1.5 flex items-start gap-1.5 leading-relaxed ${
+                                                itemDisplayStatus === 'rejected'
+                                                  ? 'text-rose-700 dark:text-rose-300'
+                                                  : 'text-muted'
+                                              }`}
+                                            >
+                                              {itemDisplayStatus === 'rejected' ? (
+                                                <XCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" aria-hidden="true" />
+                                              ) : (
+                                                <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" aria-hidden="true" />
+                                              )}
+                                              <span>{item.rejection_reason}</span>
+                                            </p>
+                                          )}
                                         </div>
-
-                                        <h5 className="font-bold text-sm text-foreground truncate">
-                                          {item.book?.title}
-                                        </h5>
-
-                                        <p className="text-xs text-muted font-medium mt-0.5 truncate">
-                                          Karya <strong className="text-foreground">{item.book?.author}</strong>
-                                          {item.book?.publisher ? ` · ${item.book.publisher}` : ''}
-                                          {item.book?.published_year ? ` (${item.book.published_year})` : ''}
-                                        </p>
-
-                                        {item.book?.isbn && (
-                                          <p className="font-mono text-xs text-muted mt-1">
-                                            ISBN: {item.book.isbn}
-                                          </p>
-                                        )}
-
-                                        {item.rejection_reason && (
-                                          <p className="text-xs text-rose-600 dark:text-rose-400 mt-1.5 flex items-center gap-1 font-medium">
-                                            <XCircle className="w-3.5 h-3.5 shrink-0" />
-                                            <span>Alasan: {item.rejection_reason}</span>
-                                          </p>
-                                        )}
                                       </div>
 
-                                      {/* Status Per Item Buku */}
-                                      <div className="shrink-0">
-                                        <StatusBadge status={item.status} />
+                                      <div className="shrink-0 self-start sm:self-center">
+                                        <StatusBadge status={itemDisplayStatus} />
                                       </div>
                                     </div>
                                   );
@@ -495,156 +466,134 @@ export function RequestsClient({
                         </motion.div>
                       )}
                     </AnimatePresence>
-                  </div>
+                  </article>
                 );
               })}
             </div>
           ) : (
             <div className="p-8 rounded-2xl border border-dashed border-border text-center space-y-2">
-              <ClipboardList className="w-8 h-8 text-muted mx-auto opacity-40" />
-              <p className="text-xs font-semibold text-foreground">
-                Tidak ada pengajuan pada kategori filter ini.
+              <ClipboardList className="w-8 h-8 text-muted mx-auto opacity-40" aria-hidden="true" />
+              <p className="text-sm font-semibold text-foreground">
+                Tidak ada pengajuan pada filter ini.
               </p>
               <button
                 type="button"
                 onClick={() => setActiveTab('all')}
-                className="text-xs font-bold text-primary hover:underline cursor-pointer"
+                className="text-xs font-semibold text-primary dark:text-indigo-300 hover:underline cursor-pointer"
               >
-                Lihat Semua Pengajuan
+                Tampilkan Semua Pengajuan
               </button>
             </div>
           )}
-        </div>
+        </section>
 
-        {/* ── Kolom Kanan: Sidebar Informasi Alur & Layanan Sirkulasi (4 Kolom) ── */}
-        <div className="lg:col-span-4 space-y-5 sticky top-20">
-          {/* Kartu Status Kuota Aktif */}
-          <div className="p-5 sm:p-6 rounded-2xl border border-border bg-surface shadow-xs space-y-4">
+        {/* ── Sidebar Kuota & Alur (4 Kolom) ── */}
+        <aside aria-label="Informasi kuota dan alur" className="lg:col-span-4 space-y-5 lg:sticky lg:top-20">
+          <div className="p-5 rounded-2xl border border-border bg-surface shadow-xs space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-border">
-              <div className="flex items-center gap-2">
-                <BookOpen className="w-4 h-4 text-primary" />
-                <h4 className="font-bold text-sm text-foreground tracking-tight">
-                  Kuota Peminjaman Anda
-                </h4>
-              </div>
-              <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-primary/10 text-primary">
-                {activeHeldBooks} / {maxQuota} Buku
+              <h2 className="font-bold text-sm text-foreground flex items-center gap-2">
+                <BookOpen className="w-4 h-4 text-primary dark:text-indigo-300" aria-hidden="true" />
+                <span>Kuota Peminjaman</span>
+              </h2>
+              <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-accent-subtle text-primary dark:text-indigo-300 tabular-nums">
+                {activeHeldBooks} / {maxQuota}
               </span>
             </div>
 
-            {/* Meteran Progress Kuota */}
             <div>
-              <div className="flex items-center justify-between text-xs font-medium text-muted mb-2">
-                <span>Sedang Diajukan / Aktif:</span>
-                <span className="font-bold text-foreground">{activeHeldBooks} buku</span>
+              <div className="flex items-center justify-between text-xs text-muted mb-2">
+                <span>Diajukan / sedang dipinjam</span>
+                <span className="font-semibold text-foreground tabular-nums">
+                  {activeHeldBooks} buku
+                </span>
               </div>
-              <div className="w-full h-2 rounded-full bg-surface-secondary overflow-hidden flex">
+              <div className="w-full h-2 rounded-full bg-surface-secondary overflow-hidden">
                 <div
                   className="h-full bg-primary rounded-full transition-all duration-300"
-                  style={{ width: `${(activeHeldBooks / maxQuota) * 100}%` }}
+                  style={{ width: `${quotaPct}%` }}
                 />
               </div>
             </div>
 
             <p className="text-xs text-muted leading-relaxed">
               {remainingQuota > 0 ? (
-                <>Anda masih memiliki sisa kuota untuk meminjam <strong>{remainingQuota} buku fisik</strong> lagi.</>
+                <>
+                  Sisa kuota Anda:{' '}
+                  <strong className="text-foreground">
+                    {remainingQuota} buku fisik
+                  </strong>{' '}
+                  lagi.
+                </>
               ) : (
-                <>Kuota maksimal ({maxQuota} buku) telah tercapai. Harap selesaikan peminjaman aktif untuk menambah buku baru.</>
+                <>
+                  Kuota maksimal ({maxQuota} buku) telah tercapai. Kembalikan buku aktif untuk meminjam lagi.
+                </>
               )}
             </p>
-
-            {remainingQuota > 0 && (
-              <Link
-                href="/catalog"
-                className="inline-flex items-center justify-center gap-1.5 w-full py-2.5 px-3 rounded-xl bg-surface-secondary hover:bg-primary hover:text-white text-xs font-bold text-foreground border border-border transition-all cursor-pointer group"
-              >
-                <Plus className="w-3.5 h-3.5 text-primary group-hover:text-white transition-colors" />
-                <span>Tambah Koleksi dari Katalog</span>
-              </Link>
-            )}
           </div>
 
-          {/* Kartu Alur 3 Langkah Sirkulasi Fisik */}
-          <div className="p-5 sm:p-6 rounded-2xl border border-border bg-surface shadow-xs space-y-4">
-            <div className="flex items-center gap-2 pb-3 border-b border-border">
-              <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-              <h4 className="font-bold text-sm text-foreground tracking-tight">
-                Alur Sirkulasi Fisik Lexora
-              </h4>
-            </div>
+          <div className="p-5 rounded-2xl border border-border bg-surface shadow-xs space-y-4">
+            <h2 className="font-bold text-sm text-foreground flex items-center gap-2 pb-3 border-b border-border">
+              <ShieldCheck
+                className="w-4 h-4 text-emerald-600 dark:text-emerald-400"
+                aria-hidden="true"
+              />
+              <span>Alur Sirkulasi Fisik</span>
+            </h2>
 
-            <div className="space-y-3.5 text-xs">
-              {/* Step 1 */}
-              <div className="flex items-start gap-3">
-                <div className="w-5 h-5 rounded-full bg-primary/10 text-primary flex items-center justify-center font-bold text-xs shrink-0 mt-0.5">
+            <ol className="space-y-3 text-xs">
+              <li className="flex items-start gap-3">
+                <span className="w-5 h-5 rounded-full bg-accent-subtle text-primary dark:text-indigo-300 flex items-center justify-center font-bold shrink-0 mt-0.5">
                   1
-                </div>
+                </span>
                 <div>
                   <strong className="text-foreground font-semibold block">
-                    Verifikasi Fisik di Rak
+                    Verifikasi di Rak
                   </strong>
-                  <p className="text-xs text-muted mt-0.5 leading-relaxed">
-                    Pustakawan memeriksa ketersediaan dan kondisi buku fisik dalam {CIRCULATION_RULES.VERIFICATION_WORKING_DAYS} hari kerja.
+                  <p className="text-muted mt-0.5 leading-relaxed">
+                    Pustakawan memeriksa fisik buku maksimal{' '}
+                    {CIRCULATION_RULES.VERIFICATION_WORKING_DAYS} hari kerja.
                   </p>
                 </div>
-              </div>
-
-              {/* Step 2 */}
-              <div className="flex items-start gap-3">
-                <div className="w-5 h-5 rounded-full bg-primary/10 text-primary flex items-center justify-center font-bold text-xs shrink-0 mt-0.5">
+              </li>
+              <li className="flex items-start gap-3">
+                <span className="w-5 h-5 rounded-full bg-accent-subtle text-primary dark:text-indigo-300 flex items-center justify-center font-bold shrink-0 mt-0.5">
                   2
-                </div>
+                </span>
                 <div>
                   <strong className="text-foreground font-semibold block">
-                    Penerbitan QR Pickup Pass
+                    Terbit QR Pickup Pass
                   </strong>
-                  <p className="text-xs text-muted mt-0.5 leading-relaxed">
-                    Buku yang disetujui akan menerbitkan tiket QR dengan batas ambil 2 hari kerja.
+                  <p className="text-muted mt-0.5 leading-relaxed">
+                    Tiket pengambilan aktif selama{' '}
+                    {CIRCULATION_RULES.PICKUP_WORKING_DAYS} hari kerja.
                   </p>
                 </div>
-              </div>
-
-              {/* Step 3 */}
-              <div className="flex items-start gap-3">
-                <div className="w-5 h-5 rounded-full bg-primary/10 text-primary flex items-center justify-center font-bold text-xs shrink-0 mt-0.5">
+              </li>
+              <li className="flex items-start gap-3">
+                <span className="w-5 h-5 rounded-full bg-accent-subtle text-primary dark:text-indigo-300 flex items-center justify-center font-bold shrink-0 mt-0.5">
                   3
-                </div>
+                </span>
                 <div>
                   <strong className="text-foreground font-semibold block">
                     Ambil di Loket Sirkulasi
                   </strong>
-                  <p className="text-xs text-muted mt-0.5 leading-relaxed">
-                    Tunjukkan QR Pass ke petugas loket untuk menerima buku fisik (durasi 14 hari).
+                  <p className="text-muted mt-0.5 leading-relaxed">
+                    Durasi pinjam {CIRCULATION_RULES.LOAN_DURATION_DAYS} hari kalender.
                   </p>
                 </div>
-              </div>
-            </div>
-
-            {/* Loket Info Box */}
-            <div className="pt-3 border-t border-border space-y-2 text-xs text-muted leading-relaxed">
-              <div className="flex items-start gap-2">
-                <MapPin className="w-3.5 h-3.5 text-indigo-500 shrink-0 mt-0.5" />
-                <span>
-                  Loket Sirkulasi: <strong>Gedung Utama Perpustakaan Lexora</strong>
-                </span>
-              </div>
-              <div className="flex items-center gap-2">
-                <Clock className="w-3.5 h-3.5 text-amber-500 shrink-0" />
-                <span>Jam Layanan: Senin–Jumat (08.00–16.30 WIB)</span>
-              </div>
-            </div>
+              </li>
+            </ol>
           </div>
-        </div>
+        </aside>
       </div>
 
-      {/* Modal Dialog Konfirmasi Pembatalan */}
       <ConfirmDialog
         isOpen={!!cancellingRequest}
         onClose={() => setCancellingRequest(null)}
         onConfirm={handleCancelRequest}
         title="Batalkan Pengajuan Peminjaman"
-        description={`Apakah Anda yakin ingin membatalkan pengajuan ${cancellingRequest?.request_number}? Pengajuan yang telah dibatalkan tidak dapat diaktifkan kembali.`}
+        description={`Apakah Anda yakin ingin membatalkan pengajuan ${cancellingRequest?.request_number}? Tindakan ini tidak dapat diurungkan.`}
         confirmLabel="Ya, Batalkan"
         cancelLabel="Kembali"
         variant="danger"

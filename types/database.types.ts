@@ -17,7 +17,12 @@ export type RequestStatus =
   | 'cancelled'
   | 'not_picked_up'
   | 'completed';
-export type RequestItemStatus = 'pending' | 'approved' | 'rejected';
+export type RequestItemStatus =
+  | 'pending'
+  | 'approved'
+  | 'rejected'
+  | 'expired'
+  | 'cancelled';
 export type PassStatus = 'active' | 'used' | 'expired' | 'cancelled';
 export type LoanStatus = 'active' | 'completed' | 'overdue';
 export type LoanItemStatus =

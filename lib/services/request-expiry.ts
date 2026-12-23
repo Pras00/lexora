@@ -55,17 +55,26 @@ async function applyNoShowPenalties(userCounts: Map<string, number>): Promise<vo
  * 1. Pengajuan pending melewati expires_at -> 'expired' + soft-hold release.
  * 2. Pengajuan approved melewati pickup_deadline -> 'not_picked_up' + stok kembali + penalti no-show.
  */
-export async function processExpiredRequests(): Promise<ProcessExpiredResult> {
+export async function processExpiredRequests(
+  userId?: string
+): Promise<ProcessExpiredResult> {
   try {
     const now = new Date().toISOString();
 
     // 1. Klaim secara atomik pengajuan pending yang kedaluwarsa
-    const claimedExpired = await queryRows<{ id: string }>`
-      UPDATE public.loan_requests
-      SET status = 'expired'
-      WHERE status = 'pending' AND expires_at < ${now}
-      RETURNING id
-    `;
+    const claimedExpired = userId
+      ? await queryRows<{ id: string }>`
+          UPDATE public.loan_requests
+          SET status = 'expired'
+          WHERE status = 'pending' AND expires_at < ${now} AND user_id = ${userId}
+          RETURNING id
+        `
+      : await queryRows<{ id: string }>`
+          UPDATE public.loan_requests
+          SET status = 'expired'
+          WHERE status = 'pending' AND expires_at < ${now}
+          RETURNING id
+        `;
 
     const expiredIds = claimedExpired.map((row) => row.id);
     if (expiredIds.length > 0) {
@@ -81,7 +90,7 @@ export async function processExpiredRequests(): Promise<ProcessExpiredResult> {
 
       await sql`
         UPDATE public.loan_request_items
-        SET status = 'rejected',
+        SET status = 'expired'::request_item_status,
             rejection_reason = 'Kedaluwarsa otomatis (melewati batas waktu verifikasi pustakawan).'
         WHERE request_id = ANY(${expiredIds}::uuid[])
           AND status = 'pending'
@@ -89,12 +98,19 @@ export async function processExpiredRequests(): Promise<ProcessExpiredResult> {
     }
 
     // 2. Klaim secara atomik pengajuan approved yang tidak diambil melewati pickup_deadline
-    const claimedNotPickedUp = await queryRows<{ id: string; user_id: string }>`
-      UPDATE public.loan_requests
-      SET status = 'not_picked_up'
-      WHERE status = 'approved' AND pickup_deadline < ${now}
-      RETURNING id, user_id
-    `;
+    const claimedNotPickedUp = userId
+      ? await queryRows<{ id: string; user_id: string }>`
+          UPDATE public.loan_requests
+          SET status = 'not_picked_up'
+          WHERE status = 'approved' AND pickup_deadline < ${now} AND user_id = ${userId}
+          RETURNING id, user_id
+        `
+      : await queryRows<{ id: string; user_id: string }>`
+          UPDATE public.loan_requests
+          SET status = 'not_picked_up'
+          WHERE status = 'approved' AND pickup_deadline < ${now}
+          RETURNING id, user_id
+        `;
 
     const notPickedUpIds = claimedNotPickedUp.map((row) => row.id);
     if (notPickedUpIds.length > 0) {
@@ -114,6 +130,14 @@ export async function processExpiredRequests(): Promise<ProcessExpiredResult> {
       `;
 
       await refundBooksByQuantity(approvedItems);
+
+      await sql`
+        UPDATE public.loan_request_items
+        SET status = 'expired'::request_item_status,
+            rejection_reason = 'Tidak diambil melewati batas waktu pengambilan di loket.'
+        WHERE request_id = ANY(${notPickedUpIds}::uuid[])
+          AND status = 'approved'
+      `;
 
       const noShowIncrements = new Map<string, number>();
       for (const req of claimedNotPickedUp) {

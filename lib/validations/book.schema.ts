@@ -5,7 +5,7 @@ const ALLOWED_COVER_HOSTS = new Set([
   'covers.openlibrary.org',
 ]);
 
-function isSafeCoverUrl(value: string): boolean {
+export function isSafeCoverUrl(value: string): boolean {
   const trimmed = value.trim();
   if (!trimmed) return true;
   if (trimmed.startsWith('/covers/') || trimmed.startsWith('/landing/')) {

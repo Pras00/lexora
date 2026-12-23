@@ -1,39 +1,37 @@
 'use client';
 
 import { useState } from 'react';
-import Image from 'next/image';
 import Link from 'next/link';
 import { BookWithCategory } from '@/types';
 import { useCartStore } from '@/stores/cart.store';
+import { useMounted } from '@/lib/hooks/use-mounted';
 import { formatCurrency } from '@/lib/utils';
+import { CIRCULATION_RULES } from '@/lib/constants/circulation';
+import { BookCover } from '@/components/shared/BookCover';
 import {
-  BookOpen,
   Check,
   Plus,
   ArrowLeft,
+  ArrowRight,
   Calendar,
   Building,
   Barcode,
   ShieldAlert,
+  Clock,
 } from 'lucide-react';
 
 interface BookDetailClientProps {
   readonly book: BookWithCategory;
 }
 
-function getDetailActionClass(isAdded: boolean, isOutOfStock: boolean): string {
-  if (isAdded) return 'bg-emerald-600 text-white cursor-default';
-  if (isOutOfStock) {
-    return 'bg-surface-secondary text-muted opacity-60 cursor-not-allowed';
-  }
-  return 'bg-primary hover:bg-primary-hover text-white shadow-xs cursor-pointer';
-}
-
 export function BookDetailClient({ book }: Readonly<BookDetailClientProps>) {
-  const { addItem, hasItem } = useCartStore();
-  const [imgError, setImgError] = useState(false);
+  const addItem = useCartStore((state) => state.addItem);
+  const inCart = useCartStore((state) =>
+    state.items.some((item) => item.book.id === book.id)
+  );
+  const mounted = useMounted();
   const [cartError, setCartError] = useState<string | null>(null);
-  const isAdded = hasItem(book.id);
+  const isAdded = mounted && inCart;
   const isOutOfStock = book.available_stock <= 0;
 
   const handleAdd = () => {
@@ -48,131 +46,162 @@ export function BookDetailClient({ book }: Readonly<BookDetailClientProps>) {
     <div className="space-y-6">
       <Link
         href="/catalog"
-        className="inline-flex items-center gap-1.5 text-xs font-medium text-muted hover:text-foreground transition-colors"
+        className="inline-flex items-center gap-1.5 min-h-10 text-sm font-medium text-muted hover:text-foreground transition-colors"
       >
-        <ArrowLeft className="w-3.5 h-3.5" />
-        Kembali ke Katalog
+        <ArrowLeft className="w-4 h-4" aria-hidden="true" />
+        <span>Kembali ke Katalog</span>
       </Link>
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-8 p-6 md:p-8 rounded-2xl border border-border bg-surface">
-        {/* Cover Image */}
-        <div className="relative h-80 md:h-105 w-full rounded-xl overflow-hidden bg-slate-100 dark:bg-slate-800">
-          {book.cover_url && !imgError ? (
-            <Image
+      <div className="grid grid-cols-1 md:grid-cols-12 gap-6 lg:gap-10 p-5 sm:p-6 lg:p-8 rounded-2xl border border-border bg-surface shadow-xs">
+        {/* Cover Image Portrait 2:3 */}
+        <div className="md:col-span-5 lg:col-span-4 flex justify-center md:justify-start">
+          <div className="w-full max-w-68 md:max-w-none aspect-2/3 rounded-2xl overflow-hidden border border-border shadow-sm bg-surface-secondary">
+            <BookCover
               src={book.cover_url}
               alt={book.title}
-              fill
+              sizes="(max-width: 768px) 272px, 340px"
               priority
-              sizes="(max-width: 768px) 100vw, 33vw"
-              className="object-cover"
-              onError={() => setImgError(true)}
+              className="w-full h-full"
+              iconClassName="w-16 h-16"
             />
-          ) : (
-            <div className="flex flex-col items-center justify-center h-full text-foreground p-6 text-center bg-linear-to-br from-slate-100 to-slate-200 dark:from-slate-800 dark:to-slate-900">
-              <BookOpen className="w-16 h-16 stroke-1 text-indigo-500 opacity-60 mb-3" />
-              <span className="text-sm font-medium text-foreground">{book.title}</span>
-              <span className="text-xs text-muted mt-1">{book.author}</span>
-            </div>
-          )}
+          </div>
         </div>
 
         {/* Info Detail */}
-        <div className="md:col-span-2 flex flex-col justify-between">
+        <div className="md:col-span-7 lg:col-span-8 flex flex-col justify-between gap-6">
           <div>
-            {book.category && (
-              <span className="inline-block px-3 py-1 rounded-md bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-400 text-xs font-semibold mb-3">
+            {book.category?.name && (
+              <Link
+                href={`/catalog?cat=${encodeURIComponent(book.category.slug || book.category_id)}`}
+                className="inline-flex items-center px-3 py-1 rounded-full bg-accent-subtle text-primary dark:text-indigo-300 text-xs font-semibold mb-3 hover:opacity-85 transition-opacity"
+              >
                 {book.category.name}
-              </span>
+              </Link>
             )}
 
-            <h1 className="text-2xl md:text-3xl font-bold text-foreground tracking-tight">
+            <h1 className="text-2xl lg:text-3xl font-bold text-foreground tracking-tight leading-tight">
               {book.title}
             </h1>
 
-            <p className="text-sm font-medium text-muted mt-1.5">
+            <p className="text-sm font-medium text-muted mt-2">
               Karya <strong className="text-foreground">{book.author}</strong>
             </p>
 
             {/* Metadata Grid */}
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 my-6 p-4 rounded-xl bg-slate-50 dark:bg-slate-900/50 border border-border text-xs">
-              <div className="flex items-center gap-2">
-                <Barcode className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
-                <div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 my-6 p-4 rounded-xl bg-surface-secondary/70 border border-border text-xs">
+              <div className="flex items-start gap-2.5 min-w-0">
+                <Barcode className="w-4 h-4 text-primary dark:text-indigo-300 shrink-0 mt-0.5" aria-hidden="true" />
+                <div className="min-w-0">
                   <p className="text-muted">ISBN</p>
-                  <p className="font-mono font-medium text-foreground">{book.isbn}</p>
+                  <p className="font-semibold text-foreground whitespace-nowrap tabular-nums">
+                    {book.isbn}
+                  </p>
                 </div>
               </div>
 
-              <div className="flex items-center gap-2">
-                <Building className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
-                <div>
+              <div className="flex items-start gap-2.5 min-w-0">
+                <Building className="w-4 h-4 text-primary dark:text-indigo-300 shrink-0 mt-0.5" aria-hidden="true" />
+                <div className="min-w-0">
                   <p className="text-muted">Penerbit</p>
-                  <p className="font-medium text-foreground truncate">{book.publisher || '-'}</p>
+                  <p className="font-semibold text-foreground truncate">
+                    {book.publisher || '-'}
+                  </p>
                 </div>
               </div>
 
-              <div className="flex items-center gap-2">
-                <Calendar className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
-                <div>
+              <div className="flex items-start gap-2.5 min-w-0">
+                <Calendar className="w-4 h-4 text-primary dark:text-indigo-300 shrink-0 mt-0.5" aria-hidden="true" />
+                <div className="min-w-0">
                   <p className="text-muted">Tahun Terbit</p>
-                  <p className="font-medium text-foreground">{book.published_year || '-'}</p>
+                  <p className="font-semibold text-foreground tabular-nums">
+                    {book.published_year || '-'}
+                  </p>
                 </div>
               </div>
             </div>
 
             {/* Sinopsis */}
-            <div>
-              <h4 className="text-sm font-semibold text-foreground mb-2">Deskripsi Buku</h4>
-              <p className="text-xs md:text-sm text-muted leading-relaxed">
+            <section aria-labelledby="book-description-heading">
+              <h2
+                id="book-description-heading"
+                className="text-sm font-bold text-foreground mb-2"
+              >
+                Deskripsi Buku
+              </h2>
+              <p className="text-sm text-muted leading-relaxed">
                 {book.description || 'Tidak ada deskripsi detail untuk buku ini.'}
               </p>
-            </div>
+            </section>
           </div>
 
           {/* Action Bar Bawah */}
-          <div className="mt-8 pt-6 border-t border-border flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div>
-              <div className="flex items-center gap-2">
+          <div className="pt-6 border-t border-border space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="space-y-1.5">
                 <span
-                  className={`text-xs font-semibold px-2.5 py-1 rounded-full ${
+                  className={`inline-flex items-center whitespace-nowrap text-xs font-semibold px-3 py-1 rounded-full ${
                     isOutOfStock
-                      ? 'bg-red-50 dark:bg-red-950/40 text-red-600 dark:text-red-400'
-                      : 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400'
+                      ? 'bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300'
+                      : 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300'
                   }`}
                 >
-                  {isOutOfStock ? 'Stok Fisik Habis' : `Tersedia: ${book.available_stock} dari ${book.total_stock} buku`}
+                  {isOutOfStock
+                    ? 'Stok Fisik Habis'
+                    : `Tersedia: ${book.available_stock} dari ${book.total_stock} buku`}
                 </span>
-              </div>
-              <p className="text-xs text-muted mt-1 flex items-center gap-1">
-                <ShieldAlert className="w-3.5 h-3.5 text-amber-500" />
-                Estimasi nilai buku: {formatCurrency(book.price)} (acuan ganti rugi jika rusak/hilang)
-              </p>
-            </div>
-
-            <div className="flex flex-col items-stretch sm:items-end gap-1.5">
-              <button
-                type="button"
-                onClick={handleAdd}
-                disabled={isOutOfStock || isAdded}
-                className={`flex items-center justify-center gap-2 px-6 py-2.5 rounded-xl text-xs md:text-sm font-medium transition-all ${getDetailActionClass(isAdded, isOutOfStock)}`}
-              >
-                {isAdded ? (
-                  <>
-                    <Check className="w-4 h-4" />
-                    <span>Ada di Keranjang Peminjaman</span>
-                  </>
-                ) : (
-                  <>
-                    <Plus className="w-4 h-4" />
-                    <span>Tambah ke Keranjang Pinjam</span>
-                  </>
-                )}
-              </button>
-              {cartError && (
-                <p role="alert" className="text-xs font-medium text-rose-600 dark:text-rose-400">
-                  {cartError}
+                <p className="text-xs text-muted flex items-start gap-1.5">
+                  <Clock className="w-3.5 h-3.5 shrink-0 mt-0.5" aria-hidden="true" />
+                  <span>
+                    Durasi pinjam {CIRCULATION_RULES.LOAN_DURATION_DAYS} hari · Maks.{' '}
+                    {CIRCULATION_RULES.MAX_ACTIVE_BOOKS} buku · Denda terlambat{' '}
+                    {formatCurrency(CIRCULATION_RULES.DAILY_FINE_RATE)}/hari.
+                  </span>
                 </p>
-              )}
+                <p className="text-xs text-muted flex items-start gap-1.5">
+                  <ShieldAlert className="w-3.5 h-3.5 text-amber-500 shrink-0 mt-0.5" aria-hidden="true" />
+                  <span>
+                    Estimasi nilai buku: {formatCurrency(book.price)} (acuan ganti rugi jika rusak/hilang).
+                  </span>
+                </p>
+              </div>
+
+              <div className="flex flex-col sm:items-end gap-2 shrink-0">
+                {isAdded ? (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="inline-flex items-center justify-center gap-1.5 px-4 min-h-11 rounded-xl text-sm font-semibold bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-900/50">
+                      <Check className="w-4 h-4" aria-hidden="true" />
+                      <span>Di Keranjang</span>
+                    </span>
+                    <Link
+                      href="/requests/new"
+                      className="inline-flex items-center justify-center gap-1.5 px-4 min-h-11 rounded-xl text-sm font-semibold bg-primary text-white hover:bg-primary-hover shadow-xs transition-colors"
+                    >
+                      <span>Lihat Keranjang</span>
+                      <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                    </Link>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={handleAdd}
+                    disabled={isOutOfStock}
+                    className={`inline-flex items-center justify-center gap-2 px-6 min-h-11 rounded-xl text-sm font-semibold transition-colors ${
+                      isOutOfStock
+                        ? 'bg-surface-secondary text-muted opacity-60 cursor-not-allowed'
+                        : 'bg-primary hover:bg-primary-hover text-white shadow-xs cursor-pointer'
+                    }`}
+                  >
+                    <Plus className="w-4 h-4" aria-hidden="true" />
+                    <span>Tambah ke Keranjang</span>
+                  </button>
+                )}
+
+                {cartError && (
+                  <p role="alert" className="text-xs font-medium text-rose-600 dark:text-rose-400">
+                    {cartError}
+                  </p>
+                )}
+              </div>
             </div>
           </div>
         </div>

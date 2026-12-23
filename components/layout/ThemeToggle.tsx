@@ -43,17 +43,6 @@ export function ThemeToggle({ className }: Readonly<ThemeToggleProps>) {
       <AnimatePresence initial={false}>
         {isDark ? (
           <motion.div
-            key="moon"
-            initial={{ scale: 0.5, rotate: -60, opacity: 0 }}
-            animate={{ scale: 1, rotate: 0, opacity: 1 }}
-            exit={{ scale: 0.5, rotate: 60, opacity: 0 }}
-            transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-            className="absolute flex items-center justify-center"
-          >
-            <Moon className="w-4 h-4 text-indigo-400 group-hover:text-indigo-300 transition-colors" />
-          </motion.div>
-        ) : (
-          <motion.div
             key="sun"
             initial={{ scale: 0.5, rotate: 60, opacity: 0 }}
             animate={{ scale: 1, rotate: 0, opacity: 1 }}
@@ -61,7 +50,18 @@ export function ThemeToggle({ className }: Readonly<ThemeToggleProps>) {
             transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
             className="absolute flex items-center justify-center"
           >
-            <Sun className="w-4 h-4 text-amber-500 group-hover:text-amber-600 transition-colors" />
+            <Sun className="w-4 h-4 text-amber-400 group-hover:text-amber-300 transition-colors" aria-hidden="true" />
+          </motion.div>
+        ) : (
+          <motion.div
+            key="moon"
+            initial={{ scale: 0.5, rotate: -60, opacity: 0 }}
+            animate={{ scale: 1, rotate: 0, opacity: 1 }}
+            exit={{ scale: 0.5, rotate: 60, opacity: 0 }}
+            transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+            className="absolute flex items-center justify-center"
+          >
+            <Moon className="w-4 h-4 text-primary group-hover:text-primary/80 transition-colors" aria-hidden="true" />
           </motion.div>
         )}
       </AnimatePresence>

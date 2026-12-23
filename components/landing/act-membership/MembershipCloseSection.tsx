@@ -215,7 +215,10 @@ export function MembershipCloseSection({
               <p className="lib-index-label text-xs font-bold text-lib-gold mb-1">
                 AKSES CEPAT
               </p>
-              <Link href="/catalog" className="text-white/85 hover:text-white transition-colors w-fit">
+              <Link
+                href={isAuthenticated ? '/catalog' : '/register'}
+                className="text-white/85 hover:text-white transition-colors w-fit"
+              >
                 Katalog Koleksi Buku
               </Link>
               <Link href="/register" className="text-white/85 hover:text-white transition-colors w-fit">

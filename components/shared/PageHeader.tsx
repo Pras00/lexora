@@ -37,7 +37,10 @@ export function PageHeader({
                     {item.name}
                   </Link>
                 ) : (
-                  <span className={isLast ? 'text-foreground font-medium' : ''}>
+                  <span
+                    className={isLast ? 'text-foreground font-medium' : ''}
+                    aria-current={isLast ? 'page' : undefined}
+                  >
                     {item.name}
                   </span>
                 )}

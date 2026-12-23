@@ -1,5 +1,6 @@
 import { queryRows, sql } from '@/lib/db/neon';
 import { calculateOverdueFine } from '@/lib/fine-calculator';
+import { diffWibCalendarDays } from '@/lib/utils';
 
 /**
  * Menghitung jumlah buku fisik yang sedang dipegang/diajukan anggota (Server-only, bukan public Server Action).
@@ -45,18 +46,31 @@ interface OverdueItemRow {
  * Sinkronisasi status keterlambatan dan denda harian secara atomik & idempotent.
  * Aman dipanggil oleh cron endpoint maupun on-demand saat memuat dashboard/daftar pinjaman.
  */
-export async function markOverdueLoans(): Promise<{ markedOverdueCount: number }> {
+export async function markOverdueLoans(
+  userId?: string
+): Promise<{ markedOverdueCount: number }> {
   try {
     const now = new Date();
-    const nowIso = now.toISOString();
 
-    const overdueItems = await queryRows<OverdueItemRow>`
-      SELECT li.id, li.loan_id, li.due_date, l.user_id
-      FROM public.loan_items li
-      JOIN public.loans l ON l.id = li.loan_id
-      WHERE li.status IN ('borrowed', 'overdue')
-        AND li.due_date < ${nowIso}
-    `;
+    const candidateItems = userId
+      ? await queryRows<OverdueItemRow>`
+          SELECT li.id, li.loan_id, li.due_date, l.user_id
+          FROM public.loan_items li
+          JOIN public.loans l ON l.id = li.loan_id
+          WHERE li.status IN ('borrowed', 'overdue')
+            AND l.user_id = ${userId}
+        `
+      : await queryRows<OverdueItemRow>`
+          SELECT li.id, li.loan_id, li.due_date, l.user_id
+          FROM public.loan_items li
+          JOIN public.loans l ON l.id = li.loan_id
+          WHERE li.status IN ('borrowed', 'overdue')
+        `;
+
+    // Gunakan kalender WIB: buku dianggap terlambat mulai H+1 setelah tanggal jatuh tempo WIB
+    const overdueItems = candidateItems.filter(
+      (item) => diffWibCalendarDays(item.due_date, now) < 0
+    );
 
     if (overdueItems.length === 0) {
       return { markedOverdueCount: 0 };

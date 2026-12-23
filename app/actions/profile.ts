@@ -62,6 +62,13 @@ export async function updatePassword(
     };
   }
 
+  if (validated.data.currentPassword === validated.data.newPassword) {
+    return {
+      success: false,
+      error: 'Kata sandi baru tidak boleh sama dengan kata sandi saat ini.',
+    };
+  }
+
   try {
     const matched = await queryRows<{ id: string }>`
       SELECT id

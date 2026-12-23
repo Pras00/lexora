@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { Book, Category } from '@/types';
+import { CIRCULATION_RULES } from '@/lib/constants/circulation';
 
 export interface CartItem {
   book: Book;
@@ -8,7 +9,9 @@ export interface CartItem {
 }
 
 interface CartStore {
+  ownerUserId: string | null;
   items: CartItem[];
+  setOwnerUser: (userId: string | null) => void;
   addItem: (book: Book) => { success: boolean; message?: string };
   removeItem: (bookId: string) => void;
   clearCart: () => void;
@@ -20,17 +23,31 @@ interface CartStore {
       available_stock: number;
       total_stock?: number;
       price?: number;
+      status?: string;
       category?: Category | { name: string; slug: string } | null;
     }[]
   ) => void;
 }
 
-const MAX_CART_ITEMS = 5;
+const MAX_CART_ITEMS = CIRCULATION_RULES.MAX_ACTIVE_BOOKS;
 
 export const useCartStore = create<CartStore>()(
   persist(
     (set, get) => ({
+      ownerUserId: null,
       items: [],
+
+      setOwnerUser: (userId: string | null) => {
+        const currentOwner = get().ownerUserId;
+        if (currentOwner && userId && currentOwner !== userId) {
+          // Bersihkan keranjang jika user berbeda login di browser yang sama
+          set({ ownerUserId: userId, items: [] });
+          return;
+        }
+        if (!currentOwner && userId) {
+          set({ ownerUserId: userId });
+        }
+      },
 
       addItem: (book: Book) => {
         const currentItems = get().items;
@@ -97,6 +114,9 @@ export const useCartStore = create<CartStore>()(
                   available_stock: update.available_stock,
                   total_stock: update.total_stock ?? item.book.total_stock,
                   price: update.price ?? item.book.price,
+                  ...(update.status === 'active' || update.status === 'inactive'
+                    ? { status: update.status }
+                    : {}),
                   ...(update.category ? { category: update.category } : {}),
                 },
               };

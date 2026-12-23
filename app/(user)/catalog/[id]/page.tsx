@@ -8,12 +8,62 @@ import type { BookWithCategory } from '@/types';
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
-export const metadata: Metadata = {
-  title: 'Detail Buku — Lexora',
-};
-
 interface BookDetailPageProps {
   readonly params: Promise<{ id: string }>;
+}
+
+async function fetchActiveBookById(id: string): Promise<BookWithCategory | null> {
+  const rows = await queryRows<BookWithCategory>`
+    SELECT
+      b.id,
+      b.title,
+      b.author,
+      b.isbn,
+      b.category_id,
+      b.publisher,
+      b.published_year,
+      b.description,
+      b.cover_url,
+      b.price::float AS price,
+      b.total_stock,
+      b.available_stock,
+      b.status,
+      CASE
+        WHEN c.id IS NOT NULL THEN json_build_object(
+          'id', c.id,
+          'name', c.name,
+          'slug', c.slug
+        )
+        ELSE NULL
+      END AS category
+    FROM public.books b
+    LEFT JOIN public.categories c ON b.category_id = c.id
+    WHERE b.id = ${id}::uuid
+      AND b.status = 'active'
+    LIMIT 1
+  `;
+  return rows[0] ?? null;
+}
+
+export async function generateMetadata({
+  params,
+}: Readonly<BookDetailPageProps>): Promise<Metadata> {
+  const { id } = await params;
+  if (!uuidSchema.safeParse(id).success || !process.env.DATABASE_URL) {
+    return { title: 'Detail Buku — Lexora' };
+  }
+  try {
+    const book = await fetchActiveBookById(id);
+    if (!book) return { title: 'Buku Tidak Ditemukan — Lexora' };
+    return {
+      title: `${book.title} — ${book.author} | Lexora`,
+      description:
+        book.description?.slice(0, 155) ||
+        `Pinjam buku fisik "${book.title}" karya ${book.author} di Perpustakaan Lexora.`,
+    };
+  } catch {
+    return { title: 'Detail Buku — Lexora' };
+  }
 }
 
 export default async function BookDetailPage({
@@ -25,43 +75,12 @@ export default async function BookDetailPage({
     notFound();
   }
 
-  let book: BookWithCategory | null = null;
-
-  try {
-    if (process.env.DATABASE_URL) {
-      const rows = await queryRows<BookWithCategory>`
-        SELECT
-          b.id,
-          b.title,
-          b.author,
-          b.isbn,
-          b.category_id,
-          b.publisher,
-          b.published_year,
-          b.description,
-          b.cover_url,
-          b.price::float AS price,
-          b.total_stock,
-          b.available_stock,
-          b.status,
-          b.created_at,
-          b.updated_at,
-          json_build_object(
-            'id', c.id,
-            'name', c.name,
-            'slug', c.slug
-          ) AS category
-        FROM public.books b
-        LEFT JOIN public.categories c ON b.category_id = c.id
-        WHERE b.id = ${id}::uuid
-          AND b.status = 'active'
-        LIMIT 1
-      `;
-      book = rows[0] ?? null;
-    }
-  } catch (err) {
-    console.warn('[Lexora] Error fetching book detail from NeonDB:', err);
+  if (!process.env.DATABASE_URL) {
+    throw new Error('DATABASE_URL belum dikonfigurasi.');
   }
+
+  // Biarkan error DB jatuh ke app/(user)/error.tsx agar tidak menyamar jadi 404
+  const book = await fetchActiveBookById(id);
 
   if (!book) {
     notFound();

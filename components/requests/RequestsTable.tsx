@@ -6,7 +6,7 @@ import { DataTableCard, DataTableHeader } from '@/components/shared/DataTable';
 import { UserAvatar } from '@/components/shared/UserAvatar';
 import { StatusBadge } from '@/components/shared/StatusBadge';
 import { RequestDeadlineBadge } from '@/components/requests/RequestDeadlineBadge';
-import { formatDate } from '@/lib/utils';
+import { formatDate, formatTime } from '@/lib/utils';
 
 export interface RequestsTableRow {
   readonly id: string;
@@ -122,11 +122,7 @@ export function RequestsTable({
                     {formatDate(req.requested_at)}
                   </p>
                   <p className="text-xs text-muted tabular-nums">
-                    {new Date(req.requested_at).toLocaleTimeString('id-ID', {
-                      hour: '2-digit',
-                      minute: '2-digit',
-                    })}{' '}
-                    WIB
+                    {formatTime(req.requested_at)} WIB
                   </p>
                 </td>
 

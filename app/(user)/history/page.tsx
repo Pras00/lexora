@@ -4,6 +4,9 @@ import { History, BookOpen } from 'lucide-react';
 import { getCurrentUser } from '@/lib/auth';
 import { queryRows } from '@/lib/db/neon';
 import { PageHeader } from '@/components/shared/PageHeader';
+import { AlertBanner } from '@/components/shared/AlertBanner';
+import { DataTableCard, DataTableHeader } from '@/components/shared/DataTable';
+import { BookCover } from '@/components/shared/BookCover';
 import { StatusBadge } from '@/components/shared/StatusBadge';
 import { EmptyState } from '@/components/shared/EmptyState';
 import { formatDate } from '@/lib/utils';
@@ -32,11 +35,14 @@ interface ReturnedHistoryRow {
 
 export default async function HistoryPage() {
   let returnedItems: ReturnedHistoryRow[] = [];
+  let dbError = false;
 
   try {
     const { user } = await getCurrentUser();
 
-    if (user && process.env.DATABASE_URL) {
+    if (!user || !process.env.DATABASE_URL) {
+      dbError = !process.env.DATABASE_URL;
+    } else {
       returnedItems = await queryRows<ReturnedHistoryRow>`
         SELECT
           li.id,
@@ -59,52 +65,91 @@ export default async function HistoryPage() {
         WHERE l.user_id = ${user.id}
           AND li.status IN ('returned', 'damaged', 'lost')
         ORDER BY li.returned_at DESC NULLS LAST
+        LIMIT 200
       `;
     }
   } catch (err) {
     console.warn('[Lexora] Error fetching history from NeonDB:', err);
+    dbError = true;
   }
 
   return (
     <div className="space-y-6">
       <PageHeader
         title="Riwayat Peminjaman Selesai"
-        description="Daftar seluruh buku yang pernah Anda pinjam dan telah selesai diproses di perpustakaan."
+        description="Daftar buku yang pernah Anda pinjam dan telah selesai diproses di perpustakaan."
       />
 
-      {returnedItems.length > 0 ? (
-        <div className="rounded-2xl border border-border bg-surface overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-surface-secondary border-b border-border text-foreground uppercase font-semibold">
+      {dbError && (
+        <AlertBanner
+          type="error"
+          message="Riwayat peminjaman sedang tidak dapat dimuat dari server database. Silakan muat ulang halaman beberapa saat lagi."
+        />
+      )}
+
+      {!dbError && returnedItems.length > 0 ? (
+        <section aria-labelledby="history-table-heading">
+          <h2 id="history-table-heading" className="sr-only">
+            Tabel Riwayat Pengembalian Buku
+          </h2>
+          <DataTableCard>
+            <table className="w-full text-sm">
+              <DataTableHeader>
                 <tr>
-                  <th className="px-5 py-3.5">Judul Buku</th>
-                  <th className="px-5 py-3.5">Tanggal Ambil</th>
-                  <th className="px-5 py-3.5">Tanggal Kembali</th>
-                  <th className="px-5 py-3.5">Kondisi</th>
+                  <th className="px-4 py-3 text-left">Buku</th>
+                  <th className="px-4 py-3 text-left whitespace-nowrap">
+                    Tanggal Ambil
+                  </th>
+                  <th className="px-4 py-3 text-left whitespace-nowrap">
+                    Tanggal Kembali
+                  </th>
+                  <th className="px-4 py-3 text-left">Kondisi</th>
                 </tr>
-              </thead>
-              <tbody className="divide-y divide-border">
+              </DataTableHeader>
+              <tbody className="divide-y divide-border/70 text-foreground">
                 {returnedItems.map((item) => (
                   <tr
                     key={item.id}
-                    className="hover:bg-surface-secondary/50 transition-colors"
+                    className="hover:bg-surface-secondary/45 transition-colors"
                   >
-                    <td className="px-5 py-4 font-semibold text-foreground">
-                      {item.book?.title}
-                      <span className="block text-xs font-normal text-muted mt-0.5">
-                        {item.book?.author}
-                      </span>
+                    <td className="px-4 py-3.5">
+                      <div className="flex items-center gap-3">
+                        <Link
+                          href={`/catalog/${item.book?.id}`}
+                          className="w-9 aspect-2/3 rounded-md overflow-hidden border border-border shrink-0"
+                          tabIndex={-1}
+                          aria-hidden="true"
+                        >
+                          <BookCover
+                            src={item.book?.cover_url}
+                            alt={item.book?.title ?? 'Sampul buku'}
+                            sizes="36px"
+                            className="w-full h-full"
+                            iconClassName="w-4 h-4"
+                          />
+                        </Link>
+                        <div className="min-w-0">
+                          <Link
+                            href={`/catalog/${item.book?.id}`}
+                            className="font-semibold text-xs sm:text-sm text-foreground hover:text-primary dark:hover:text-indigo-300 transition-colors line-clamp-1"
+                          >
+                            {item.book?.title}
+                          </Link>
+                          <p className="text-xs text-muted truncate">
+                            {item.book?.author}
+                          </p>
+                        </div>
+                      </div>
                     </td>
-                    <td className="px-5 py-4 text-muted">
+                    <td className="px-4 py-3.5 text-xs text-muted whitespace-nowrap tabular-nums">
                       {item.loan?.pickup_confirmed_at
                         ? formatDate(item.loan.pickup_confirmed_at)
                         : '-'}
                     </td>
-                    <td className="px-5 py-4 text-muted">
+                    <td className="px-4 py-3.5 text-xs text-muted whitespace-nowrap tabular-nums">
                       {item.returned_at ? formatDate(item.returned_at) : '-'}
                     </td>
-                    <td className="px-5 py-4">
+                    <td className="px-4 py-3.5 whitespace-nowrap">
                       <StatusBadge
                         status={
                           item.damage_level === 'none'
@@ -117,9 +162,9 @@ export default async function HistoryPage() {
                 ))}
               </tbody>
             </table>
-          </div>
-        </div>
-      ) : (
+          </DataTableCard>
+        </section>
+      ) : !dbError ? (
         <EmptyState
           icon={History}
           title="Belum Ada Riwayat Peminjaman"
@@ -127,14 +172,14 @@ export default async function HistoryPage() {
           action={
             <Link
               href="/catalog"
-              className="inline-flex items-center gap-2 px-4 py-2 text-xs font-bold bg-primary text-white rounded-xl hover:bg-primary-hover shadow-xs transition-colors cursor-pointer"
+              className="inline-flex items-center justify-center gap-2 px-5 min-h-11 text-sm font-semibold bg-primary text-white rounded-xl hover:bg-primary-hover shadow-xs transition-colors"
             >
-              <BookOpen className="w-4 h-4" />
+              <BookOpen className="w-4 h-4" aria-hidden="true" />
               <span>Pinjam Buku Pertama</span>
             </Link>
           }
         />
-      )}
+      ) : null}
     </div>
   );
 }

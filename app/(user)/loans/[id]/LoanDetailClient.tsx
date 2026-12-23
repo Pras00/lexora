@@ -7,7 +7,10 @@ import { ArrowLeft, Clock, RefreshCw } from 'lucide-react';
 import { PageHeader } from '@/components/shared/PageHeader';
 import { StatusBadge } from '@/components/shared/StatusBadge';
 import { AlertBanner } from '@/components/shared/AlertBanner';
-import { formatDate } from '@/lib/utils';
+import { BookCover } from '@/components/shared/BookCover';
+import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
+import { CIRCULATION_RULES } from '@/lib/constants/circulation';
+import { diffWibCalendarDays, formatDate } from '@/lib/utils';
 import { extendLoanItem } from '@/app/actions/loans';
 import type { LoanWithDetails, LoanItemWithBook } from '@/types';
 
@@ -23,41 +26,50 @@ function getExtendButtonLabel(
 ): string {
   if (isExtending) return 'Memproses...';
   if (status !== 'borrowed') return 'Sudah Diproses';
-  if (extensionCount > 0) return 'Maksimal 1x Perpanjangan';
+  if (extensionCount >= CIRCULATION_RULES.MAX_EXTENSIONS) {
+    return `Maks. ${CIRCULATION_RULES.MAX_EXTENSIONS}x Perpanjangan`;
+  }
   if (isOverdue) return 'Tidak Dapat Diperpanjang';
-  return 'Perpanjang +7 Hari';
+  return `Perpanjang +${CIRCULATION_RULES.EXTENSION_DAYS} Hari`;
 }
 
 export function LoanDetailClient({ loan }: Readonly<LoanDetailClientProps>) {
   const router = useRouter();
   const [extendingItemId, setExtendingItemId] = useState<string | null>(null);
-  const [statusMsg, setStatusMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [confirmItem, setConfirmItem] = useState<LoanItemWithBook | null>(null);
+  const [statusMsg, setStatusMsg] = useState<{
+    type: 'success' | 'error';
+    text: string;
+  } | null>(null);
 
-  const handleExtendItem = async (item: LoanItemWithBook) => {
-    setExtendingItemId(item.id);
+  const handleConfirmExtend = async () => {
+    if (!confirmItem) return;
+    const targetItem = confirmItem;
+    setExtendingItemId(targetItem.id);
     setStatusMsg(null);
 
     try {
-      const res = await extendLoanItem(item.id);
+      const res = await extendLoanItem(targetItem.id);
       if (!res.success) {
         setStatusMsg({
           type: 'error',
           text: res.error || 'Gagal memproses perpanjangan buku.',
         });
+        setConfirmItem(null);
         return;
       }
 
+      setConfirmItem(null);
       setStatusMsg({
         type: 'success',
-        text: `Berhasil diperpanjang 7 hari! Tanggal jatuh tempo baru: ${formatDate(res.newDueDate)}.`,
+        text: `Berhasil diperpanjang ${CIRCULATION_RULES.EXTENSION_DAYS} hari! Jatuh tempo baru: ${formatDate(res.newDueDate)}.`,
       });
-
       router.refresh();
-    } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : 'Gagal memproses perpanjangan buku.';
+    } catch {
+      setConfirmItem(null);
       setStatusMsg({
         type: 'error',
-        text: message,
+        text: 'Terjadi kesalahan saat memproses perpanjangan buku. Silakan coba lagi.',
       });
     } finally {
       setExtendingItemId(null);
@@ -68,63 +80,111 @@ export function LoanDetailClient({ loan }: Readonly<LoanDetailClientProps>) {
     <div className="space-y-6">
       <Link
         href="/loans"
-        className="inline-flex items-center gap-1.5 text-xs font-medium text-foreground hover:text-foreground transition-colors"
+        className="inline-flex items-center gap-1.5 min-h-10 text-sm font-medium text-muted hover:text-foreground transition-colors"
       >
-        <ArrowLeft className="w-3.5 h-3.5" />
-        Kembali ke Daftar Pinjaman Aktif
+        <ArrowLeft className="w-4 h-4" aria-hidden="true" />
+        <span>Kembali ke Buku Dipinjam</span>
       </Link>
 
       <PageHeader
         title="Kelola Peminjaman Buku"
-        description={`Pengambilan buku fisik dilakukan pada ${formatDate(loan.pickup_confirmed_at)}`}
+        description={`Pengambilan buku fisik dilakukan pada ${formatDate(loan.pickup_confirmed_at)}.`}
       />
 
       {statusMsg && (
         <AlertBanner type={statusMsg.type} message={statusMsg.text} />
       )}
 
-      {/* Daftar Item Buku */}
-      <div className="space-y-4">
+      <section aria-labelledby="loan-items-heading" className="space-y-4">
+        <h2 id="loan-items-heading" className="sr-only">
+          Daftar Buku dalam Peminjaman
+        </h2>
         {loan.items?.map((item: LoanItemWithBook) => {
-          const isOverdue = new Date(item.due_date) < new Date() && item.status === 'borrowed';
-          const canExtend = item.extension_count === 0 && !isOverdue && item.status === 'borrowed';
+          const diffDays = diffWibCalendarDays(item.due_date, new Date());
+          const isOverdue = item.status === 'overdue' || (item.status === 'borrowed' && diffDays < 0);
+          const canExtend =
+            item.extension_count < CIRCULATION_RULES.MAX_EXTENSIONS &&
+            !isOverdue &&
+            item.status === 'borrowed';
 
           return (
-            <div
+            <article
               key={item.id}
-              className="p-6 rounded-2xl border border-border bg-surface shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-6"
+              className="p-5 sm:p-6 rounded-2xl border border-border bg-surface shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-5"
             >
-              <div className="space-y-2">
-                <div className="flex items-center gap-2.5">
-                  <h4 className="font-semibold text-base text-foreground">
-                    {item.book?.title}
-                  </h4>
-                  <StatusBadge status={isOverdue ? 'overdue' : item.status} />
-                </div>
-                <p className="text-xs text-foreground">Pengarang: {item.book?.author}</p>
-                <div className="flex flex-wrap items-center gap-4 text-xs mt-3 text-foreground">
-                  <span className="flex items-center gap-1.5">
-                    <Clock className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
-                    Batas Kembali: <strong className="text-foreground">{formatDate(item.due_date)}</strong>
-                  </span>
-                  <span>
-                    Status Perpanjangan:{' '}
-                    <strong>{item.extension_count > 0 ? 'Sudah 1x (Maksimal)' : 'Belum pernah'}</strong>
-                  </span>
+              <div className="flex items-start gap-4 min-w-0">
+                <Link
+                  href={`/catalog/${item.book?.id}`}
+                  className="w-14 aspect-2/3 rounded-lg overflow-hidden border border-border shrink-0"
+                  tabIndex={-1}
+                  aria-hidden="true"
+                >
+                  <BookCover
+                    src={item.book?.cover_url}
+                    alt={item.book?.title ?? 'Sampul buku'}
+                    sizes="56px"
+                    className="w-full h-full"
+                    iconClassName="w-5 h-5"
+                  />
+                </Link>
+
+                <div className="space-y-1.5 min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="font-semibold text-base text-foreground">
+                      <Link
+                        href={`/catalog/${item.book?.id}`}
+                        className="hover:text-primary dark:hover:text-indigo-300 transition-colors"
+                      >
+                        {item.book?.title}
+                      </Link>
+                    </h3>
+                    <StatusBadge status={isOverdue ? 'overdue' : item.status} />
+                  </div>
+                  <p className="text-xs text-muted">
+                    Pengarang: {item.book?.author}
+                  </p>
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs pt-1 text-muted">
+                    <span className="inline-flex items-center gap-1.5">
+                      <Clock
+                        className="w-3.5 h-3.5 text-primary dark:text-indigo-300"
+                        aria-hidden="true"
+                      />
+                      <span>
+                        Batas Kembali:{' '}
+                        <strong className="text-foreground">
+                          {formatDate(item.due_date)}
+                        </strong>
+                      </span>
+                    </span>
+                    <span>
+                      Perpanjangan:{' '}
+                      <strong className="text-foreground">
+                        {item.extension_count >= CIRCULATION_RULES.MAX_EXTENSIONS
+                          ? `Sudah ${item.extension_count}x (Maksimal)`
+                          : 'Belum pernah'}
+                      </strong>
+                    </span>
+                  </div>
                 </div>
               </div>
 
-              <div>
+              <div className="shrink-0">
                 <button
-                  onClick={() => handleExtendItem(item)}
+                  type="button"
+                  onClick={() => setConfirmItem(item)}
                   disabled={!canExtend || extendingItemId === item.id}
-                  className={`flex items-center justify-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition-all ${
+                  className={`w-full md:w-auto inline-flex items-center justify-center gap-2 px-4 min-h-11 sm:min-h-10 rounded-xl text-xs font-semibold transition-colors ${
                     canExtend
-                      ? 'bg-indigo-600 hover:bg-indigo-700 text-white shadow-xs'
-                      : 'bg-slate-100 dark:bg-slate-800 text-slate-400 cursor-not-allowed'
+                      ? 'bg-primary hover:bg-primary-hover text-white shadow-xs cursor-pointer'
+                      : 'bg-surface-secondary text-muted cursor-not-allowed'
                   }`}
                 >
-                  <RefreshCw className={`w-3.5 h-3.5 ${extendingItemId === item.id ? 'animate-spin' : ''}`} />
+                  <RefreshCw
+                    className={`w-3.5 h-3.5 ${
+                      extendingItemId === item.id ? 'animate-spin' : ''
+                    }`}
+                    aria-hidden="true"
+                  />
                   <span>
                     {getExtendButtonLabel(
                       extendingItemId === item.id,
@@ -135,10 +195,21 @@ export function LoanDetailClient({ loan }: Readonly<LoanDetailClientProps>) {
                   </span>
                 </button>
               </div>
-            </div>
+            </article>
           );
         })}
-      </div>
+      </section>
+
+      <ConfirmDialog
+        isOpen={!!confirmItem}
+        onClose={() => setConfirmItem(null)}
+        onConfirm={handleConfirmExtend}
+        title="Konfirmasi Perpanjangan Buku"
+        description={`Perpanjang batas waktu peminjaman "${confirmItem?.book?.title}" selama ${CIRCULATION_RULES.EXTENSION_DAYS} hari? Kesempatan perpanjangan mandiri hanya berlaku ${CIRCULATION_RULES.MAX_EXTENSIONS} kali per buku.`}
+        confirmLabel={`Ya, Perpanjang +${CIRCULATION_RULES.EXTENSION_DAYS} Hari`}
+        cancelLabel="Batal"
+        isLoading={!!extendingItemId}
+      />
     </div>
   );
 }

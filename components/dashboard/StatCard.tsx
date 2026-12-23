@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import type { LucideIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -9,12 +10,13 @@ interface StatCardProps {
   readonly icon: LucideIcon;
   readonly variant?: 'primary' | 'amber' | 'emerald' | 'rose' | 'default';
   readonly highlight?: boolean;
+  readonly href?: string;
 }
 
 const variantStyles = {
   primary: {
-    icon: 'bg-accent-subtle text-primary dark:text-accent',
-    border: 'border-primary/35 dark:border-accent/40',
+    icon: 'bg-accent-subtle text-primary dark:text-indigo-300',
+    border: 'border-primary/35 dark:border-indigo-400/40',
   },
   amber: {
     icon: 'bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300',
@@ -42,16 +44,18 @@ export function StatCard({
   icon: Icon,
   variant = 'default',
   highlight = false,
+  href,
 }: Readonly<StatCardProps>) {
   const current = variantStyles[variant];
+  const cardClasses = cn(
+    'flex flex-col justify-between p-5 bg-surface border rounded-2xl shadow-xs transition-colors',
+    highlight ? current.border : 'border-border',
+    href &&
+      'hover:border-primary/40 dark:hover:border-indigo-400/50 hover:bg-surface-secondary/30 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40'
+  );
 
-  return (
-    <div
-      className={cn(
-        'flex flex-col justify-between p-5 bg-surface border rounded-2xl shadow-xs transition-colors',
-        highlight ? current.border : 'border-border'
-      )}
-    >
+  const content = (
+    <>
       <div className="flex items-start justify-between gap-3">
         <p className="text-xs font-medium text-muted leading-snug pt-0.5">
           {title}
@@ -82,6 +86,16 @@ export function StatCard({
           {description}
         </p>
       )}
-    </div>
+    </>
   );
+
+  if (href) {
+    return (
+      <Link href={href} className={cardClasses}>
+        {content}
+      </Link>
+    );
+  }
+
+  return <div className={cardClasses}>{content}</div>;
 }
